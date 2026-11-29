@@ -55,9 +55,18 @@ class ReservationPolicyTest {
 
     @Test
     @DisplayName("마감된 회차는 예매 기간이어도 예매할 수 없다")
-    void notBokkableAtStart() {
+    void notBookableWhenClosed() {
         assertThat(policy.isBookable(schedule(ScheduleStatus.CLOSED, SHOW_START), NOW)).isFalse();
     }
+
+    @Test
+    @DisplayName("이미 예매 중인 좌석과 합쳐 최대 매수(3석)까지는 예매할 수 있다")
+    void withinTicketLimit() {
+        assertThat(policy.isWithinTicketLimit(1, 2)).isTrue();
+    }
+
+    @Test
+    @DisplayName("이미 예매 중인 좌석과 합쳐 최대 매수를 넘으면 예매할 수 없다")
 
     private Schedule schedule(ScheduleStatus status, LocalDateTime startAt) {
         Schedule schedule = mock(Schedule.class);

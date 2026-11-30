@@ -117,7 +117,7 @@ class ReservationControllerTest {
     }
 
     @Test
-    @DisplayName("좌석을 선택하지 않으면 400 VALIDATION_ERROR와 seatIds")
+    @DisplayName("좌석을 선택하지 않으면 400 VALIDATION_ERROR, 좌석 입력 오류를 알려준다")
     void emptySeats() throws Exception {
         reserve("""
                 {"scheduleId": 1, "seatIds": []}
@@ -125,6 +125,74 @@ class ReservationControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
                 .andExpect(jsonPath("$.fieldErrors.seatIds").exists());
+    }
+
+    @Test
+    @DisplayName("같은 좌석을 중복으로 선택하면 400 VALIDATION_ERROR, 중복 선택 안내 메시지를 준다")
+    void duplicateSeats() throws Exception {
+        reserve("""
+                {"scheduleId": 1, "seatIds": [1, 1]}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.seatIds").value("같은 좌석을 중복으로 선택할 수 없습니다."));
+    }
+
+    @Test
+    @DisplayName("이 회차에 이미 예매한 좌석과 합쳐 최대 매수(3석)를 넘으면 409 TICKET_LIMIT_EXCEEDED")
+    void ticketLimitExceeded() throws Exception {
+        reserve("""
+                {"scheduleId": 1, "seatIds": [1, 2]}
+                """).andExpect(status().isCreated());
+
+        reserve("""
+                {"scheduleId": 1, "seatIds": [4, 5]}
+                """)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("TICKET_LIMIT_EXCEEDED"));
+    }
+
+    @Test
+    @DisplayName("한 번에 4석 이상 선택하면 400 VALIDATION_ERROR, 좌석 입력 오류를 알려준다")
+    void tooManySeats() throws Exception {
+        reserve("""
+                {"scheduleId": 1, "seatIds": [1, 2, 4, 5]}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.seatIds").exists());
+    }
+
+    @Test
+    @DisplayName("회차를 선택하지 않으면 400 VALIDATION_ERROR, 회차 입력 오류를 알려준다")
+    void missingScheduleId() throws Exception {
+        reserve("""
+                {"seatIds": [1]}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.scheduleId").exists());
+    }
+
+    @Test
+    @DisplayName("좌석 ID가 0 이하면 400 VALIDATION_ERROR, 좌석 입력 오류를 알려준다")
+    void invalidSeatId() throws Exception {
+        reserve("""
+                {"scheduleId": 1, "seatIds": [0]}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.seatIds").exists());
+    }
+
+    @Test
+    @DisplayName("없는 회차를 예매하면 404 SCHEDULE_NOT_FOUND")
+    void scheduleNotFound() throws Exception {
+        reserve("""
+                {"scheduleId": 999, "seatIds": [1]}
+                """)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("SCHEDULE_NOT_FOUND"));
     }
 
     @Test

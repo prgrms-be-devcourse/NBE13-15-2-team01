@@ -1,3 +1,5 @@
+CREATE DATABASE IF NOT EXISTS ticketing DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
 -- localhost·127.0.0.1: 로컬 설치 MySQL용 / %: 도커 MySQL용 (외부 주소로 접속됨)
 CREATE USER IF NOT EXISTS 'ticketing'@'localhost' IDENTIFIED BY 'ticketing1234';
 CREATE USER IF NOT EXISTS 'ticketing'@'127.0.0.1' IDENTIFIED BY 'ticketing1234';

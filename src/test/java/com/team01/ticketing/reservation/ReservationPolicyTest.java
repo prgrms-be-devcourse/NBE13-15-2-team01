@@ -66,7 +66,10 @@ class ReservationPolicyTest {
     }
 
     @Test
-    @DisplayName("이미 예매 중인 좌석과 합쳐 최대 매수를 넘으면 예매할 수 없다")
+    @DisplayName("이미 예매 중인 좌석과 합쳐 최대 매수(3석)를 넘으면 예매할 수 없다")
+    void exceedsTicketLimit() {
+        assertThat(policy.isWithinTicketLimit(2, 2)).isFalse();
+    }
 
     private Schedule schedule(ScheduleStatus status, LocalDateTime startAt) {
         Schedule schedule = mock(Schedule.class);

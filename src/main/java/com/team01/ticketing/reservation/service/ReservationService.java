@@ -52,7 +52,7 @@ public class ReservationService {
         return ReservationResponse.of(reservation, seats);
     }
 
-    // 한번의 예매 시도에서 같은 좌석 중복 선택 → DB 가기 전에 거름
+    // 같은 좌석 중복 선택: API 요청은 DTO(@UniqueElements)가 먼저 거름. 컨트롤러 외 호출 대비 안전장치
     private void validateNoDuplicateSeats(List<Long> seatIds) {
         if (new HashSet<>(seatIds).size() != seatIds.size()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR);

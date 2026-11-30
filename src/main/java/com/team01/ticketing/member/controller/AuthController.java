@@ -36,7 +36,7 @@ public class AuthController {
         // body(accessToken과 회원 정보), Set-Cookie 헤더(refreshToken)
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE,
-                        refreshCookie(result.refreshToken()).toString())
+                        refreshCookie(result.refreshToken(), jwtService.getRefreshSeconds()).toString())
                 .body(result.toResponse());
     }
 
@@ -51,18 +51,30 @@ public class AuthController {
         // body에는 새 access 토큰만 보냄.
         return ResponseEntity.ok()
                 .header(HttpHeaders.SET_COOKIE,
-                        refreshCookie(tokens.refreshToken()).toString())
+                        refreshCookie(tokens.refreshToken(), jwtService.getRefreshSeconds()).toString())
                 .body(tokens.toResponse());
     }
 
-    // refresh 토큰을 담는 쿠키 생성 (재발급, 로그아웃에서도 재사용)
-    private ResponseCookie refreshCookie(String refreshToken) {
-        return ResponseCookie.from(REFRESH_COOKIE_NAME, refreshToken)
+    // 서버는 토큰을 저장하지 않으므로, 브라우저의 refresh 쿠키를 지우는 것으로 로그아웃 처리
+    @PostMapping("/logout")
+    @Operation(summary = "로그아웃")
+    public ResponseEntity<Void> logout() {
+        return ResponseEntity.noContent()
+                .header(HttpHeaders.SET_COOKIE, refreshCookie("", 0).toString())
+                .build();
+    }
+
+    // refresh 토큰을 담는 쿠키 생성 (로그인, 재발급, 로그아웃에서 사용)
+    // 속성을 한 곳에서만 정의해서 발급 쿠키와 삭제 쿠키의 이름·경로가 항상 같게 유지
+    // value : 쿠키에 담을 값 (로그아웃은 빈 값)
+    // maxAgeSeconds : 쿠키 수명 (발급은 refresh 토큰 수명, 로그아웃은 0)
+    private ResponseCookie refreshCookie(String value, long maxAgeSeconds) {
+        return ResponseCookie.from(REFRESH_COOKIE_NAME, value)
                 .httpOnly(true)     // JS에서 읽을 수 없게 하여 XSS로 탈취되는 것을 막음.
                 .secure(false)      // 로컬은 http라서 false
                 .sameSite("Strict") // 다른 사이트에서 보낸 요청에는 쿠키를 안 붙임(CSRF 방지)
                 .path(REFRESH_COOKIE_PATH)
-                .maxAge(jwtService.getRefreshSeconds()) // 쿠키 수명 = refresh 토큰 수명
+                .maxAge(maxAgeSeconds)
                 .build();
     }
 }

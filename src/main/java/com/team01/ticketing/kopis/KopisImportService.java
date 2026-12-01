@@ -14,9 +14,9 @@ import java.util.*;
 
 @Service
 public class KopisImportService {
-
+    private static final long PAGE_DELAY_MILLIS = 1000;
     private static final int WINDOW_DAYS = 30;
-    private static final int MAX_PAGES_PER_WINDOW = 50;
+    private static final int MAX_PAGES_PER_WINDOW = 10;
     private static final long MAX_RANGE_DAYS = 366;
 
     private final KopisClient kopisClient;
@@ -47,6 +47,7 @@ public class KopisImportService {
                 end = to;
             }
             for (int page = 1; page <= MAX_PAGES_PER_WINDOW; page++) {
+                pause();
                 List<KopisPerformanceItem> items = kopisClient.fetchPerformances(start, end, page);
                 items.forEach(item -> collected.putIfAbsent(item.kopisId(), item));
                 if (items.size() < KopisClient.PAGE_SIZE) {
@@ -58,6 +59,14 @@ public class KopisImportService {
         return transactionTemplate.execute(status -> persist(collected.values()));
     }
 
+    private void pause() {
+        try {
+            Thread.sleep(PAGE_DELAY_MILLIS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new BusinessException(ErrorCode.KOPIS_API_FAILED);
+        }
+    }
     private KopisImportResult persist(Collection<KopisPerformanceItem> items) {
         int created = 0;
         int updated = 0;

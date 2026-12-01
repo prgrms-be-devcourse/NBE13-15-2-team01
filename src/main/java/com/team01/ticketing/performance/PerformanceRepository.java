@@ -11,6 +11,18 @@ import java.util.Optional;
 public interface PerformanceRepository extends JpaRepository<Performance, Long> {
 
     List<Performance> findAllByOrderByIdAsc();
+
+    @Query("""
+            select p from Performance p
+            where (lower(p.title) like lower(:pattern) escape '!'
+                   or lower(p.venueName) like lower(:pattern) escape '!')
+              and (:genre = ''
+                   or p.genre = :genre
+                   or (:genre = '기타' and (p.genre is null or p.genre = '')))
+            order by p.id asc
+            """)
+    List<Performance> search(@Param("pattern") String pattern, @Param("genre") String genre);
+
     Optional<Performance> findByKopisId(String kopisId);
 
     @Modifying

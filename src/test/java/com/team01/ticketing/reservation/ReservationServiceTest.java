@@ -117,6 +117,16 @@ class ReservationServiceTest {
     }
 
     @Test
+    @DisplayName("이 회차에 이미 예매 중인 좌석과 합쳐 최대 매수(3석)를 넘으면 예매된 좌석 확인과 저장 없이 실패한다")
+    void ticketLimitExceeded() {
+        givenBookableScheduleAndSeat();
+        given(reservationSeatRepository.countByMemberIdAndScheduleIdAndActiveSeatIdIsNotNull(MEMBER, SCHEDULE))
+                .willReturn(3L);
+
+        BusinessException e = assertThrows(BusinessException.class, () -> reserve(1L));
+    }
+
+    @Test
     @DisplayName("이미 예매된 좌석이 있으면 저장 전에 실패한다")
     void seatAlreadyReservedBeforeSave() {
         givenBookableScheduleAndSeat();

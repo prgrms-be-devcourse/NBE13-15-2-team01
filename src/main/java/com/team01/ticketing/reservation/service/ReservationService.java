@@ -44,6 +44,7 @@ public class ReservationService {
         validateNoDuplicateSeats(seatIds);
         validateBookable(scheduleId, now);
         List<Seat> seats = findSeatsOfSchedule(scheduleId, seatIds);
+        validateTicketLimit(memberId, scheduleId, seatIds.size());
         validateSeatsNotReserved(seatIds);
 
         Reservation reservation = saveReservation(memberId, scheduleId, seatIds, now);
@@ -51,7 +52,7 @@ public class ReservationService {
         return ReservationResponse.of(reservation, seats);
     }
 
-    // 같은 좌석 중복 선택 → DB 가기 전에 거름
+    // 같은 좌석 중복 선택: API 요청은 DTO(@UniqueElements)가 먼저 거름. 컨트롤러 외 호출 대비 안전장치
     private void validateNoDuplicateSeats(List<Long> seatIds) {
         if (new HashSet<>(seatIds).size() != seatIds.size()) {
             throw new BusinessException(ErrorCode.VALIDATION_ERROR);
@@ -73,6 +74,15 @@ public class ReservationService {
             throw new BusinessException(ErrorCode.SEAT_NOT_FOUND);
         }
         return seats;
+    }
+
+    // 이 회원이 이 회차에 이미 예매 중인 좌석 + 이번 요청 좌석이 최대 매수를 넘으면 거절
+    private void validateTicketLimit(Long memberId, Long scheduleId, int requestCount) {
+        long reservedCount = reservationSeatRepository
+                .countByMemberIdAndScheduleIdAndActiveSeatIdIsNotNull(memberId, scheduleId);
+        if (!reservationPolicy.isWithinTicketLimit(reservedCount, requestCount)) {
+            throw new BusinessException(ErrorCode.TICKET_LIMIT_EXCEEDED);
+        }
     }
 
     // 이미 예매된 좌석: 먼저 확인 (대부분 여기서 걸러짐)

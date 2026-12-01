@@ -34,6 +34,11 @@ public class ReservationPolicy {
                 && now.isBefore(startAt);
     }
 
+    // 이미 예매 중인 좌석 수 + 이번 요청 좌석 수가 회차당 최대 매수 이하인지 확인
+    public boolean isWithinTicketLimit(long reservedCount, int requestCount) {
+        return reservedCount + requestCount <= MAX_SEATS_PER_SCHEDULE;
+    }
+
     // 예매 오픈 시각: 회차 시작일 기준 7일 전 00:00
     private LocalDateTime bookingOpenAt(LocalDateTime startAt) {
         return startAt.toLocalDate().minusDays(BOOKING_OPEN_DAYS_BEFORE).atStartOfDay();

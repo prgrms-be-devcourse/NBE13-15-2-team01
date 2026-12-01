@@ -3,6 +3,8 @@ package com.team01.ticketing.schedule;
 import com.team01.ticketing.error.BusinessException;
 import com.team01.ticketing.error.ErrorCode;
 import com.team01.ticketing.performance.PerformanceRepository;
+
+import java.util.Collection;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,6 +29,10 @@ public class ScheduleService {
     public Schedule getSchedule(Long scheduleId) {
         return scheduleRepository.findById(scheduleId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.SCHEDULE_NOT_FOUND));
+    }
+
+    public List<Schedule> getSchedulesByIds(Collection<Long> scheduleIds){
+        return scheduleRepository.findAllById(scheduleIds);
     }
 
     @Transactional

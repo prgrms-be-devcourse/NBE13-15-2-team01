@@ -11,6 +11,7 @@ import java.util.List;
 
 import com.team01.ticketing.error.BusinessException;
 import com.team01.ticketing.error.ErrorCode;
+import org.hibernate.annotations.BatchSize;
 
 @Entity
 @Table(name = "reservation")
@@ -38,6 +39,7 @@ public class Reservation {
     @Column(name = "canceled_at")
     private LocalDateTime canceledAt;
 
+    @BatchSize(size = 10 )
     @OneToMany(mappedBy = "reservation", cascade = CascadeType.PERSIST)
     private List<ReservationSeat> seats = new ArrayList<>();
 

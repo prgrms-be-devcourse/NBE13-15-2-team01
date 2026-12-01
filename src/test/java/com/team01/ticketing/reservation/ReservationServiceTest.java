@@ -2,6 +2,9 @@ package com.team01.ticketing.reservation;
 
 import com.team01.ticketing.error.BusinessException;
 import com.team01.ticketing.error.ErrorCode;
+import com.team01.ticketing.performance.Performance;
+import com.team01.ticketing.performance.PerformanceRepository;
+import com.team01.ticketing.reservation.dto.MyReservationResponse;
 import com.team01.ticketing.reservation.dto.ReservationCreateRequest;
 import com.team01.ticketing.reservation.dto.ReservationResponse;
 import com.team01.ticketing.reservation.entity.Reservation;
@@ -20,11 +23,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.*;
 
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.time.LocalDateTime;
@@ -33,6 +38,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.mock;
@@ -46,6 +52,8 @@ class ReservationServiceTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 12, 0);
     private static final LocalDateTime SHOW_START = LocalDateTime.of(2026, 12, 8, 19, 0);
     private static final Long MEMBER = 1L;
+    private static final Long PERFORMANCE = 100L;
+    private static final String PERFORMANCE_TITLE = "테스트 공연";
     private static final Long SCHEDULE = 10L;
     private static final int VIP_PRICE = 150000;
     private static final int R_PRICE = 110000;
@@ -58,6 +66,8 @@ class ReservationServiceTest {
     ScheduleService scheduleService;
     @Mock
     SeatRepository seatRepository;
+    @Mock
+    PerformanceRepository performanceRepository;
 
     ReservationService reservationService;
 
@@ -66,7 +76,7 @@ class ReservationServiceTest {
         // 정책은 가짜가 아니라 고정 시계를 넣은 진짜 객체 → 실제 시각 규칙 그대로 적용
         reservationService = new ReservationService(
                 reservationRepository, reservationSeatRepository, scheduleService, seatRepository,
-                new ReservationPolicy(TestClocks.fixedAt(NOW)));
+                new ReservationPolicy(TestClocks.fixedAt(NOW)), performanceRepository);
     }
 
     @Test
@@ -124,6 +134,10 @@ class ReservationServiceTest {
                 .willReturn(3L);
 
         BusinessException e = assertThrows(BusinessException.class, () -> reserve(1L));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.TICKET_LIMIT_EXCEEDED);
+        then(reservationSeatRepository).should(never()).existsByActiveSeatIdIn(any());
+        then(reservationRepository).should(never()).saveAndFlush(any());
     }
 
     @Test
@@ -158,15 +172,75 @@ class ReservationServiceTest {
         assertThrows(DataIntegrityViolationException.class, () -> reserve(1L));
     }
 
+    @Test
+    @DisplayName("내 예매 목록의 각 예매는 공연명, 일시, 좌석, 총액, 예매 상태, 예매 시각을 담아 돌려준다")
+    void myReservationsContent() {
+        givenMyReservation(Reservation.create(MEMBER, SCHEDULE, List.of(2L, 1L), NOW), rSeat(2L), vipSeat(1L));
+
+        MyReservationResponse item = reservationService.getMyReservations(MEMBER, null, 0).content().get(0);
+
+        assertThat(item.status()).isEqualTo(ReservationStatus.CONFIRMED);
+        assertThat(item.reservedAt()).isEqualTo(NOW);
+        assertThat(item.performanceId()).isEqualTo(PERFORMANCE);
+        assertThat(item.performanceTitle()).isEqualTo(PERFORMANCE_TITLE);
+        assertThat(item.scheduleId()).isEqualTo(SCHEDULE);
+        assertThat(item.startAt()).isEqualTo(SHOW_START);
+        assertThat(item.seats()).extracting(ReservationResponse.SeatResponse::seatId).containsExactly(1L, 2L);
+        assertThat(item.totalPrice()).isEqualTo(VIP_PRICE + R_PRICE);
+    }
+
+    @Test
+    @DisplayName("상태 없이 조회하면 전체 예매를 조회한다")
+    void myReservationsAllWhenNoStatus() {
+        given(reservationRepository.findByMemberId(eq(MEMBER), any(Pageable.class))).willReturn(Page.empty());
+
+        reservationService.getMyReservations(MEMBER, null, 0);
+
+        then(reservationRepository).should().findByMemberId(eq(MEMBER), any(Pageable.class));
+        then(reservationRepository).should(never()).findByMemberIdAndStatus(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("상태를 지정하면 그 상태의 예매만 조회한다")
+    void myReservationsOnlyGivenStatus() {
+        given(reservationRepository.findByMemberIdAndStatus(eq(MEMBER), eq(ReservationStatus.CANCELED), any(Pageable.class)))
+                .willReturn(Page.empty());
+
+        reservationService.getMyReservations(MEMBER, ReservationStatus.CANCELED, 0);
+
+        then(reservationRepository).should()
+                .findByMemberIdAndStatus(eq(MEMBER), eq(ReservationStatus.CANCELED), any(Pageable.class));
+        then(reservationRepository).should(never()).findByMemberId(any(), any());
+    }
+
+    @Test
+    @DisplayName("예매는 최신순으로 10개 단위로 요청한다")
+    void myReservationsLatestFirstByTen() {
+        Pageable pageable = requestedPageable(0);
+
+        assertThat(pageable.getPageSize()).isEqualTo(10);
+        assertThat(pageable.getSort()).isEqualTo(Sort.by(Sort.Direction.DESC, "reservedAt", "id"));
+    }
+
+    @Test
+    @DisplayName("요청한 페이지 번호를 그대로 넘긴다")
+    void myReservationsPassesPageNumber() {
+        assertThat(requestedPageable(3).getPageNumber()).isEqualTo(3);
+    }
+
+    private ReservationResponse reserve(Long... seatIds) {
+        return reservationService.reserve(MEMBER, new ReservationCreateRequest(SCHEDULE, List.of(seatIds)));
+    }
+
     private void givenBookableScheduleAndSeat() {
         givenSchedule(ScheduleStatus.OPEN);
         givenSeats(vipSeat(1L));
     }
 
+    // 예매 생성은 회차 상태를 보므로 상태를 더해서 깔아 둠
     private void givenSchedule(ScheduleStatus status) {
-        Schedule schedule = mock(Schedule.class);
+        Schedule schedule = schedule();
         given(schedule.getStatus()).willReturn(status);
-        given(schedule.getStartAt()).willReturn(SHOW_START);
         given(scheduleService.getSchedule(SCHEDULE)).willReturn(schedule);
     }
 
@@ -192,13 +266,47 @@ class ReservationServiceTest {
         return seat;
     }
 
+    // 상태 없이 page를 요청 했을 때 리포지토리에 실제로 넘어간 페이지 요청을 꺼냄
+    private Pageable requestedPageable(int page) {
+        given(reservationRepository.findByMemberId(eq(MEMBER), any(Pageable.class))).willReturn(Page.empty());
+
+        reservationService.getMyReservations(MEMBER, null, page);
+
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        then(reservationRepository).should().findByMemberId(eq(MEMBER), pageable.capture());
+        return pageable.getValue();
+    }
+
+    // 회원의 예매 목록과, 그 예매의 회차, 공연, 좌석 조회 결과를 깔아 둠
+    private void givenMyReservation(Reservation reservation, Seat... seats) {
+        Schedule schedule = schedule();
+        Performance performance = performance();
+        given(reservationRepository.findByMemberId(eq(MEMBER), any(Pageable.class)))
+                .willReturn(new PageImpl<>(List.of(reservation)));
+        given(scheduleService.getSchedulesByIds(any())).willReturn(List.of(schedule));
+        given(performanceRepository.findAllById(any())).willReturn(List.of(performance));
+        given(seatRepository.findAllById(any())).willReturn(List.of(seats));
+    }
+    
+    // 가짜 만들기. 안에서 given을 쓰므로 다른 given의 willReturn(...) 안에서 바로 부르면 Mockito 오류
+    private Schedule schedule() {
+        Schedule schedule = mock(Schedule.class);
+        given(schedule.getId()).willReturn(SCHEDULE);
+        given(schedule.getPerformanceId()).willReturn(PERFORMANCE);
+        given(schedule.getStartAt()).willReturn(SHOW_START);
+        return schedule;
+    }
+
+    private Performance performance() {
+        Performance performance = mock(Performance.class);
+        given(performance.getId()).willReturn(PERFORMANCE);
+        given(performance.getTitle()).willReturn(PERFORMANCE_TITLE);
+        return performance;
+    }
+
     // 실제 MySQL처럼 원인(cause)에 SQL 예외와 에러 코드를 담음 (23000: 표준 무결성 위반, 뒤 숫자: MySQL 코드)
     private DataIntegrityViolationException integrityViolation(int mysqlErrorCode) {
         return new DataIntegrityViolationException("integrity violation",
                 new SQLIntegrityConstraintViolationException("constraint fails", "23000", mysqlErrorCode));
-    }
-
-    private ReservationResponse reserve(Long... seatIds) {
-        return reservationService.reserve(MEMBER, new ReservationCreateRequest(SCHEDULE, List.of(seatIds)));
     }
 }

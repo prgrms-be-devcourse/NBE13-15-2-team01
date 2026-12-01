@@ -22,6 +22,13 @@ const performanceDialog = document.getElementById('performance-form-dialog');
 const performanceForm = document.getElementById('performance-form');
 const submitPerformance = document.getElementById('submit-performance');
 const performanceError = document.getElementById('performance-form-error');
+const openKopisImport = document.getElementById('open-kopis-import');
+const closeKopisImport = document.getElementById('close-kopis-import');
+const kopisDialog = document.getElementById('kopis-import-dialog');
+const kopisForm = document.getElementById('kopis-import-form');
+const submitKopis = document.getElementById('submit-kopis-import');
+const kopisStatus = document.getElementById('kopis-import-status');
+const kopisError = document.getElementById('kopis-import-error');
 const openProfile = document.getElementById('open-profile');
 const profileDialog = document.getElementById('profile-dialog');
 const profileStatus = document.getElementById('profile-status');
@@ -33,6 +40,10 @@ const profileRole = document.getElementById('profile-role');
 let profileRequest;
 let currentMember;
 
+export function isLoggedIn() {
+  return Boolean(currentMember);
+}
+
 export function isAdmin() {
   return currentMember?.role === 'ADMIN';
 }
@@ -43,6 +54,7 @@ function showAccount(member) {
   openSignup.hidden = Boolean(member);
   account.hidden = !member;
   openPerformanceForm.hidden = !isAdmin();
+  openKopisImport.hidden = !isAdmin();
   accountName.textContent = member?.name ?? '';
   accountName.title = accountName.textContent;
   document.dispatchEvent(new Event('account-changed'));
@@ -213,6 +225,77 @@ performanceForm.addEventListener('submit', async (event) => {
       : error.message || '공연을 등록하지 못했습니다. 잠시 후 다시 시도해 주세요.';
   } finally {
     submitPerformance.disabled = closePerformanceForm.disabled = false;
+  }
+});
+
+const maxKopisDays = 31;
+
+function isoDate(date) {
+  const pad = (value) => String(value).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+openKopisImport.addEventListener('click', () => {
+  const today = new Date();
+  const later = new Date(today);
+  later.setDate(later.getDate() + 13);
+  kopisForm.elements.namedItem('from').value = isoDate(today);
+  kopisForm.elements.namedItem('to').value = isoDate(later);
+  kopisStatus.textContent = '';
+  kopisError.textContent = '';
+  kopisDialog.showModal();
+});
+
+kopisDialog.addEventListener('cancel', (event) => {
+  if (submitKopis.disabled) event.preventDefault();
+});
+
+kopisForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (submitKopis.disabled || !isAdmin()) return;
+
+  const { from, to } = Object.fromEntries(new FormData(kopisForm));
+  kopisStatus.textContent = '';
+  kopisError.textContent = '';
+  if (!from || !to) {
+    kopisError.textContent = '시작일과 종료일을 입력해 주세요.';
+    return;
+  }
+  if (to < from) {
+    kopisError.textContent = '종료일은 시작일과 같거나 이후여야 합니다.';
+    return;
+  }
+  const days = (new Date(to) - new Date(from)) / 86400000;
+  if (days > maxKopisDays - 1) {
+    kopisError.textContent = `한 번에 최대 ${maxKopisDays}일까지 가져올 수 있습니다.`;
+    return;
+  }
+
+  submitKopis.disabled = closeKopisImport.disabled = true;
+  kopisStatus.textContent = 'KOPIS에서 공연을 가져오는 중입니다. 창을 닫지 말고 기다려 주세요.';
+  try {
+    const query = new URLSearchParams({ from, to });
+    const result = await requestApi(`admin/kopis/import?${query}`, {
+      authenticated: true,
+      method: 'POST',
+    });
+    const formatNumber = (value) => Number(value ?? 0).toLocaleString('ko-KR');
+    kopisStatus.textContent = `가져오기가 끝났습니다. 가져온 공연 ${formatNumber(result?.fetched)}건 (신규 ${formatNumber(result?.created)}건, 갱신 ${formatNumber(result?.updated)}건)`;
+    document.dispatchEvent(new CustomEvent('kopis-imported', { detail: result }));
+  } catch (error) {
+    kopisStatus.textContent = '';
+    if (error.status === 401) showAccount(null);
+    if (error.status === 401) {
+      kopisError.textContent = '로그인 시간이 만료됐습니다. 다시 로그인해 주세요.';
+    } else if (error.status === 403) {
+      kopisError.textContent = '관리자 권한이 필요합니다. 권한이 변경됐다면 다시 로그인해 주세요.';
+    } else if (error.status === 502) {
+      kopisError.textContent = 'KOPIS에서 데이터를 가져오지 못했습니다. 잠시 후 더 짧은 기간으로 다시 시도해 주세요.';
+    } else {
+      kopisError.textContent = error.message || '공연을 가져오지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    }
+  } finally {
+    submitKopis.disabled = closeKopisImport.disabled = false;
   }
 });
 

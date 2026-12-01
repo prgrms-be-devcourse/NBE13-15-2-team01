@@ -1,5 +1,5 @@
 import { requestApi } from './api.js';
-import { isAdmin } from './auth.js';
+import { isAdmin, isLoggedIn } from './auth.js';
 
 const preview = new URLSearchParams(location.search).get('preview') === '1';
 const byId = (id) => document.getElementById(id);
@@ -133,7 +133,128 @@ function posterFor(performance, lazy = false) {
   return frame;
 }
 
-function makeCard(performance) {
+const bookingOpenMonths = 1;
+const tabBookable = byId('tab-bookable');
+const tabAll = byId('tab-all');
+const viewHelp = byId('view-help');
+const catalogHeading = byId('catalog-heading');
+let view = 'bookable';
+const tabWished = byId('tab-wished');
+const wished = new Set();
+let searchResults = null;
+let searchTimer;
+let searchRequest;
+let wishRequest;
+
+function pad(value) {
+  return String(value).padStart(2, '0');
+}
+
+function seoulToday() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(new Date());
+}
+
+function monthsEarlier(dateString, months) {
+  const [year, month, day] = dateString.split('-').map(Number);
+  const total = year * 12 + (month - 1) - months;
+  const targetYear = Math.floor(total / 12);
+  const targetMonth = total % 12;
+  const lastDay = new Date(Date.UTC(targetYear, targetMonth + 1, 0)).getUTCDate();
+  return `${targetYear}-${pad(targetMonth + 1)}-${pad(Math.min(day, lastDay))}`;
+}
+
+function bookingWindow({ startDate }) {
+  if (!startDate) return null;
+  return { opens: monthsEarlier(startDate, bookingOpenMonths), closes: startDate };
+}
+
+function isBookable(performance, today) {
+  const period = bookingWindow(performance);
+  return Boolean(period) && today >= period.opens && today <= period.closes;
+}
+
+function formatDay(date) {
+  return date.replaceAll('-', '.');
+}
+
+function bookingInfo(performance, today) {
+  const period = bookingWindow(performance);
+  if (!period) return { text: '예매 일정 미정', open: false };
+  if (today < period.opens) return { text: `예매 오픈 ${formatDay(period.opens)}`, open: false };
+  if (today > period.closes) return { text: '예매 마감', open: false };
+  return { text: `예매 ${formatDay(period.opens)} – ${formatDay(period.closes)}`, open: true };
+}
+
+function viewList(list, today) {
+  if (view === 'all') return list;
+  if (view === 'wished') return list.filter((performance) => wished.has(performance.id));
+  return list
+    .filter((performance) => isBookable(performance, today))
+    .sort((a, b) => a.startDate.localeCompare(b.startDate));
+}
+
+function visiblePerformances(today) {
+  return viewList(searchResults ?? performances, today);
+}
+
+function syncWishButton(control) {
+  const on = wished.has(Number(control.dataset.id));
+  control.setAttribute('aria-pressed', String(on));
+  control.textContent = on ? '♥' : '♡';
+  control.setAttribute('aria-label', `${control.dataset.title} ${on ? '찜 해제' : '찜하기'}`);
+}
+
+function syncWishButtons() {
+  for (const control of cards.querySelectorAll('.wish-button')) syncWishButton(control);
+}
+
+async function toggleWish(performance, control) {
+  if (!isLoggedIn()) {
+    byId('open-login').click();
+    return;
+  }
+  const { id } = performance;
+  const next = !wished.has(id);
+  if (next) wished.add(id); else wished.delete(id);
+  control.disabled = true;
+  byId('catalog-feedback').textContent = '';
+  if (view === 'wished' && !next) renderCards(); else syncWishButton(control);
+  try {
+    await requestApi(`wishes/${id}`, { method: next ? 'PUT' : 'DELETE', authenticated: true });
+  } catch (error) {
+    if (next) wished.delete(id); else wished.add(id);
+    byId('catalog-feedback').textContent = error.status === 401
+      ? '로그인 시간이 만료됐습니다. 다시 로그인해 주세요.'
+      : error.message || '찜 상태를 바꾸지 못했습니다. 잠시 후 다시 시도해 주세요.';
+    renderCards();
+  } finally {
+    control.disabled = false;
+  }
+}
+
+async function loadWishes() {
+  wishRequest?.abort();
+  wishRequest = new AbortController();
+  const { signal } = wishRequest;
+  wished.clear();
+  const canWish = !preview && isLoggedIn();
+  tabWished.hidden = !canWish;
+  if (!canWish) {
+    if (view === 'wished') setView('bookable'); else { renderFilters(); renderCards(); }
+    return;
+  }
+  try {
+    const list = await requestApi('wishes', { authenticated: true, signal });
+    if (signal.aborted) return;
+    for (const performance of list) wished.add(performance.id);
+  } catch {
+    if (signal.aborted) return;
+  }
+  renderFilters();
+  renderCards();
+}
+
+function makeCard(performance, booking) {
   const card = button('card', undefined, () => openPerformance(performance));
   card.setAttribute('aria-label', `${performance.title} 상세 보기`);
   const info = element('span', 'card-info');
@@ -144,10 +265,19 @@ function makeCard(performance) {
     element('span', 'card-title', performance.title),
     element('span', 'card-meta', performance.venueName || '공연장 미정'),
     element('span', 'card-meta', dateRange(performance)),
-    link,
   );
+  if (booking) {
+    info.append(element('span', booking.open ? 'card-meta card-booking' : 'card-meta card-booking-muted', booking.text));
+  }
+  info.append(link);
   card.append(posterFor(performance, true), info);
-  return card;
+  const wrap = element('div', 'card-wrap');
+  const wish = button('wish-button', '', () => toggleWish(performance, wish));
+  wish.dataset.id = String(performance.id);
+  wish.dataset.title = performance.title;
+  syncWishButton(wish);
+  wrap.append(card, wish);
+  return wrap;
 }
 
 function applyGenre(genre) {
@@ -159,7 +289,7 @@ function applyGenre(genre) {
 }
 
 function renderFilters() {
-  const genres = new Set(performances.map(genreOf));
+  const genres = new Set(viewList(performances, seoulToday()).map(genreOf));
   if (!genres.has(activeGenre)) activeGenre = undefined;
   const allButton = button('filter', '전체', () => applyGenre(undefined));
   allButton.setAttribute('aria-pressed', String(activeGenre === undefined));
@@ -179,27 +309,56 @@ function previewLink() {
 }
 
 function renderCards() {
+  const today = seoulToday();
+  const source = visiblePerformances(today);
   const query = search.value.trim().toLocaleLowerCase('ko-KR');
-  const matches = performances.filter((performance) => {
+  const clientQuery = searchResults === null ? query : '';
+  const matches = source.filter((performance) => {
     const matchesGenre = !activeGenre || genreOf(performance) === activeGenre;
-    const matchesQuery = [performance.title, performance.venueName]
-      .some((value) => value?.toLocaleLowerCase('ko-KR').includes(query));
+    const matchesQuery = !clientQuery || [performance.title, performance.venueName]
+      .some((value) => value?.toLocaleLowerCase('ko-KR').includes(clientQuery));
     return matchesGenre && matchesQuery;
   });
-  count.textContent = `공연 ${numberFormat.format(matches.length)}개`;
-  cards.replaceChildren(...matches.map(makeCard));
+  const label = { all: '공연', wished: '찜한 공연', bookable: '예매 가능' }[view];
+  count.textContent = `${label} ${numberFormat.format(matches.length)}개`;
+  cards.replaceChildren(...matches.map((performance) => makeCard(performance, bookingInfo(performance, today))));
   catalogStatus.replaceChildren();
   if (!performances.length) {
     showStatus(catalogStatus, '등록된 공연이 없습니다.', [previewLink()]);
+  } else if (view === 'wished' && !wished.size) {
+    showStatus(catalogStatus, '찜한 공연이 없습니다. 공연 카드의 하트를 눌러 담아 보세요.', [
+      button('button', '전체공연 보기', () => setView('all')),
+    ]);
+  } else if (view === 'bookable' && !viewList(performances, today).length) {
+    showStatus(catalogStatus, '지금 예매할 수 있는 공연이 없습니다.', [
+      button('button', '전체공연 보기', () => setView('all')),
+    ]);
   } else if (!matches.length) {
     showStatus(catalogStatus, '검색 조건에 맞는 공연이 없습니다.', [
       button('button', '검색 초기화', () => {
         search.value = '';
         search.focus();
+        searchResults = null;
         applyGenre(undefined);
       }),
     ]);
   }
+}
+
+function setView(next) {
+  view = next;
+  tabBookable.setAttribute('aria-pressed', String(view === 'bookable'));
+  tabAll.setAttribute('aria-pressed', String(view === 'all'));
+  tabWished.setAttribute('aria-pressed', String(view === 'wished'));
+  catalogHeading.textContent = { all: '전체공연', wished: '찜한 공연', bookable: '예매 가능한 공연' }[view];
+  viewHelp.textContent = {
+    all: '등록된 모든 공연입니다. 예매 기간이 아닌 공연은 상세만 볼 수 있습니다.',
+    wished: '하트를 눌러 담아 둔 공연입니다.',
+    bookable: '공연 시작 1개월 전부터 공연 시작일까지 예매할 수 있습니다.',
+  }[view];
+  activeGenre = undefined;
+  renderFilters();
+  renderCards();
 }
 
 async function loadCatalog() {
@@ -211,9 +370,11 @@ async function loadCatalog() {
     const list = await getData('performances', signal);
     if (signal.aborted) return;
     performances = list;
+    searchResults = null;
     search.disabled = !performances.length;
     renderFilters();
     renderCards();
+    if (search.value.trim()) runSearch();
   } catch (error) {
     if (signal.aborted) return;
     showStatus(catalogStatus, error.message || '공연 목록을 불러올 수 없습니다.', [
@@ -221,6 +382,35 @@ async function loadCatalog() {
       previewLink(),
     ]);
   }
+}
+
+async function runSearch() {
+  searchRequest?.abort();
+  const keyword = search.value.trim();
+  if (!keyword || preview) {
+    searchResults = null;
+    renderCards();
+    return;
+  }
+  searchRequest = new AbortController();
+  const { signal } = searchRequest;
+  try {
+    const list = await requestApi(`performances?keyword=${encodeURIComponent(keyword)}`, { signal });
+    if (signal.aborted || search.value.trim() !== keyword) return;
+    searchResults = list;
+  } catch {
+    if (signal.aborted) return;
+    searchResults = null;
+  }
+  renderCards();
+}
+
+function onSearchInput() {
+  clearTimeout(searchTimer);
+  searchRequest?.abort();
+  searchResults = null;
+  renderCards();
+  if (search.value.trim() && !preview) searchTimer = setTimeout(runSearch, 300);
 }
 
 function renderSummary(performance) {
@@ -487,14 +677,30 @@ dialog.addEventListener('close', () => {
   detailRequest?.abort();
   seatRequest?.abort();
 });
-document.addEventListener('account-changed', updateAdminActions);
-search.addEventListener('input', renderCards);
+document.addEventListener('account-changed', () => {
+  updateAdminActions();
+  loadWishes();
+});
+search.addEventListener('input', onSearchInput);
 document.addEventListener('performance-registered', ({ detail: performance }) => {
   search.value = '';
-  activeGenre = undefined;
+  searchResults = null;
+  setView('all');
   byId('catalog-feedback').textContent = `‘${performance.title}’ 공연을 등록했습니다.`;
   byId('performances').scrollIntoView();
   loadCatalog();
 });
+document.addEventListener('kopis-imported', ({ detail }) => {
+  search.value = '';
+  searchResults = null;
+  setView('all');
+  byId('catalog-feedback').textContent = `KOPIS 공연 ${numberFormat.format(detail?.fetched ?? 0)}건을 가져왔습니다.`;
+  loadCatalog();
+});
+tabBookable.addEventListener('click', () => setView('bookable'));
+tabAll.addEventListener('click', () => setView('all'));
+tabWished.addEventListener('click', () => setView('wished'));
+byId('nav-bookable').addEventListener('click', () => setView('bookable'));
+byId('nav-all').addEventListener('click', () => setView('all'));
 byId('preview-banner').hidden = !preview;
 loadCatalog();

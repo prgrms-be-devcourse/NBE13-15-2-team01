@@ -85,3 +85,17 @@ CREATE TABLE IF NOT EXISTS wish (
     CONSTRAINT fk_wish_performance FOREIGN KEY (performance_id) REFERENCES performance (id) ON DELETE CASCADE,
     CONSTRAINT uk_wish_member_performance UNIQUE (member_id, performance_id)
 );
+
+CREATE TABLE IF NOT EXISTS payment (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    reservation_id BIGINT NOT NULL,
+    member_id BIGINT NOT NULL,
+    amount INT NOT NULL,
+    status VARCHAR(20) NOT NULL,
+    card_last4 VARCHAR(4) NOT NULL,
+    paid_at DATETIME NOT NULL,
+    CONSTRAINT fk_payment_reservation FOREIGN KEY (reservation_id) REFERENCES reservation (id),
+    CONSTRAINT fk_payment_member FOREIGN KEY (member_id) REFERENCES member (id),
+    CONSTRAINT uk_payment_reservation UNIQUE (reservation_id),
+    CONSTRAINT ck_payment_status CHECK (status IN ('PAID'))
+);

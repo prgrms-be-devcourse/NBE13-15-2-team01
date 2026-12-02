@@ -45,7 +45,7 @@ public class Reservation {
         Reservation reservation = new Reservation();
         reservation.memberId = memberId;
         reservation.scheduleId = scheduleId;
-        reservation.status = ReservationStatus.CONFIRMED; // 결제 없는 MVP는 바로 확정
+        reservation.status = ReservationStatus.PENDING;
         reservation.reservedAt = now;
 
         // 좌석 ID 오름차순으로 저장 → 여러 좌석 동시 예매 시 데드락 위험 줄임
@@ -53,6 +53,17 @@ public class Reservation {
                 .sorted()
                 .forEach(seatId -> reservation.seats.add(ReservationSeat.create(reservation, seatId)));
         return reservation;
+    }
+
+    public void confirm() {
+        if (status == ReservationStatus.CANCELED) {
+            throw new BusinessException(ErrorCode.RESERVATION_ALREADY_CANCELED);
+        }
+        if (status == ReservationStatus.CONFIRMED) {
+            throw new BusinessException(ErrorCode.PAYMENT_ALREADY_COMPLETED);
+        }
+        status = ReservationStatus.CONFIRMED;
+        seats.forEach(ReservationSeat::confirm);
     }
 
     public void cancel(LocalDateTime now) {

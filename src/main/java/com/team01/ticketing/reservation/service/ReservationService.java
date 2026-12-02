@@ -5,6 +5,7 @@ import com.team01.ticketing.error.ErrorCode;
 import com.team01.ticketing.reservation.dto.ReservationCreateRequest;
 import com.team01.ticketing.reservation.dto.ReservationResponse;
 import com.team01.ticketing.reservation.entity.Reservation;
+import com.team01.ticketing.reservation.entity.ReservationSeat;
 import com.team01.ticketing.reservation.repository.ReservationRepository;
 import com.team01.ticketing.reservation.repository.ReservationSeatRepository;
 import com.team01.ticketing.schedule.Schedule;
@@ -50,6 +51,16 @@ public class ReservationService {
         Reservation reservation = saveReservation(memberId, scheduleId, seatIds, now);
 
         return ReservationResponse.of(reservation, seats);
+    }
+
+    public ReservationResponse getReservation(Long memberId, Long reservationId) {
+        Reservation reservation = reservationRepository.findById(reservationId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESERVATION_NOT_FOUND));
+        if (!reservation.getMemberId().equals(memberId)) {
+            throw new BusinessException(ErrorCode.NOT_RESERVATION_OWNER);
+        }
+        List<Long> seatIds = reservation.getSeats().stream().map(ReservationSeat::getSeatId).toList();
+        return ReservationResponse.of(reservation, seatRepository.findAllById(seatIds));
     }
 
     // 같은 좌석 중복 선택: API 요청은 DTO(@UniqueElements)가 먼저 거름. 컨트롤러 외 호출 대비 안전장치

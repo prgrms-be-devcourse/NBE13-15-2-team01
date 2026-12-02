@@ -23,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -40,6 +41,7 @@ class ReservationControllerTest {
     // 회차 1(OPEN)은 예매 가능, 회차 2는 마감(CLOSED) 상태로만 막힘
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 12, 0);
     private static final Long MEMBER_ID = 1L;
+    private static final Long OTHER_MEMBER_ID = 2L;
 
     // 스프링이 만드는 예매 정책에 고정 시계가 들어가도록 Clock 빈을 교체 (이 클래스에만 적용, 다른 통합 테스트는 실제 시계 그대로)
     @TestConfiguration
@@ -289,6 +291,78 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
+    @Test
+    @DisplayName("내 예매 상세를 공연명, 공연장, 포스터, 일시, 좌석, 총액과 함께 돌려준다")
+    void myReservationDetail() throws Exception {
+        reserve("""
+                {"scheduleId": 1, "seatIds": [2, 1]}
+                """).andExpect(status().isCreated());
+        Long reservationId = reservationRepository.findAll().get(0).getId();
+
+        myReservationDetail(reservationId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.performanceTitle").value("테스트 공연"))
+                .andExpect(jsonPath("$.venueName").value("테스트 공연장"))
+                .andExpect(jsonPath("$.posterUrl").value("poster.jpg"))
+                .andExpect(jsonPath("$.startAt").value("2026-12-08T14:00:00"))
+                .andExpect(jsonPath("$.seats[0].seatId").value(1))
+                .andExpect(jsonPath("$.seats[1].seatId").value(2))
+                .andExpect(jsonPath("$.totalPrice").value(260000));
+    }
+
+    @Test
+    @DisplayName("취소된 내 예매도 상세를 조회할 수 있고, 취소 일시를 함께 돌려준다")
+    void myCanceledReservationDetail() throws Exception {
+        reserve("""
+                {"scheduleId": 1, "seatIds": [1]}
+                """).andExpect(status().isCreated());
+        Reservation reservation = reservationRepository.findAll().get(0);
+        reservation.cancel(NOW);
+        reservationRepository.flush();
+
+        myReservationDetail(reservation.getId())
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELED"))
+                .andExpect(jsonPath("$.canceledAt").value("2026-12-01T12:00:00"));
+    }
+
+    @Test
+    @DisplayName("없는 예매 번호로 조회하면 404 RESERVATION_NOT_FOUND")
+    void myReservationDetailNotFound() throws Exception {
+        myReservationDetail(999L)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESERVATION_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("다른 회원의 예매 번호로 조회하면 없는 예매와 똑같이 404 RESERVATION_NOT_FOUND")
+    void otherMembersReservationDetail() throws Exception {
+        Reservation others = reservationRepository.saveAndFlush(
+                Reservation.create(OTHER_MEMBER_ID, 1L, List.of(1L), NOW));
+
+        myReservationDetail(others.getId())
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESERVATION_NOT_FOUND"));
+    }
+
+    @Test
+    @DisplayName("예매 번호가 숫자가 아니면 400 VALIDATION_ERROR")
+    void myReservationDetailInvalidId() throws Exception {
+        mvc.perform(get("/api/v1/reservations/me/abc")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    @DisplayName("토큰 없이 내 예매 상세를 조회하면 401 UNAUTHORIZED")
+    void myReservationDetailUnauthenticated() throws Exception {
+        mvc.perform(get("/api/v1/reservations/me/1"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
     // 로그인한 회원(토큰)으로 예매 요청
     private ResultActions reserve(String json) throws Exception {
         return mvc.perform(post("/api/v1/reservations")
@@ -300,6 +374,12 @@ class ReservationControllerTest {
     // 로그인한 회원(토큰)으로 내 예매 목록 조회 (query: "?status=...&page=..." 형태, 없으면 "")
     private ResultActions myReservations(String query) throws Exception {
         return mvc.perform(get("/api/v1/reservations/me" + query)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken));
+    }
+
+    // 로그인한 회원(토큰)으로 내 예매 상세 조회
+    private ResultActions myReservationDetail(Long reservationId) throws Exception {
+        return mvc.perform(get("/api/v1/reservations/me/" + reservationId)
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken));
     }
 }

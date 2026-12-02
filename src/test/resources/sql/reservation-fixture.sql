@@ -7,8 +7,8 @@ INSERT INTO member (id, email, password, name, role)
 VALUES (1, 'user1@test.com', 'pw', '회원1', 'USER'),
        (2, 'user2@test.com', 'pw', '회원2', 'USER');
 
-INSERT INTO performance (id, title)
-VALUES (1, '테스트 공연');
+INSERT INTO performance (id, title, venue_name, poster_url)
+VALUES (1, '테스트 공연', '테스트 공연장', 'poster.jpg');
 
 INSERT INTO schedule (id, performance_id, start_at, status)
 VALUES (1, 1, '2026-12-08 14:00:00', 'OPEN'),

@@ -70,7 +70,7 @@ class ReservationServiceTest {
     }
 
     @Test
-    @DisplayName("열린 회차의 좌석을 예매하면 확정 상태로 저장되고 좌석과 총액을 돌려준다")
+    @DisplayName("열린 회차의 좌석을 예매하면 결제 대기 상태로 저장되고 좌석과 총액을 돌려준다")
     void reserveSuccess() {
         givenSchedule(ScheduleStatus.OPEN);
         givenSeats(rSeat(2L), vipSeat(1L)); // 조회 결과를 일부러 역순으로 → 응답 정렬 확인
@@ -78,7 +78,7 @@ class ReservationServiceTest {
 
         ReservationResponse response = reserve(2L, 1L);
 
-        assertThat(response.status()).isEqualTo(ReservationStatus.CONFIRMED);
+        assertThat(response.status()).isEqualTo(ReservationStatus.PENDING);
         assertThat(response.seats()).extracting(ReservationResponse.SeatResponse::seatId).containsExactly(1L, 2L);
         assertThat(response.totalPrice()).isEqualTo(VIP_PRICE + R_PRICE);
         then(reservationRepository).should().saveAndFlush(any(Reservation.class));

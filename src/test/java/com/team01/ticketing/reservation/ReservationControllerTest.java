@@ -72,7 +72,7 @@ class ReservationControllerTest {
                 {"scheduleId": 1, "seatIds": [2, 1]}
                 """)
                 .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.seats[0].seatId").value(1))
                 .andExpect(jsonPath("$.seats[1].seatId").value(2))
                 .andExpect(jsonPath("$.totalPrice").value(260000));

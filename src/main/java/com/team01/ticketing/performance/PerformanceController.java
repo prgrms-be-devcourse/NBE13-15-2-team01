@@ -1,6 +1,7 @@
 package com.team01.ticketing.performance;
 
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -25,9 +27,11 @@ public class PerformanceController {
     }
 
     @GetMapping({"/api/v1/performances", "/api/performances"})
-    @Operation(summary = "공연 목록 조회")
-    public List<Performance> getPerformances() {
-        return performanceService.getPerformances();
+    @Operation(summary = "공연 목록 조회 및 검색", description = "keyword, genre를 주면 조건에 맞는 공연만 돌려줍니다. 둘 다 없으면 전체 공연입니다.")
+    public List<Performance> getPerformances(
+            @Parameter(description = "공연명 또는 공연장에 포함된 검색어") @RequestParam(required = false) String keyword,
+            @Parameter(description = "장르 (예: 연극, 뮤지컬, 기타)") @RequestParam(required = false) String genre) {
+        return performanceService.searchPerformances(keyword, genre);
     }
 
     @GetMapping("/api/v1/performances/{performanceId}")

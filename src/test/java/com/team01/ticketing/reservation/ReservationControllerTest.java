@@ -25,6 +25,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -207,11 +208,98 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
+    @Test
+    @DisplayName("내 예매 목록을 최신순으로 공연명, 일시, 좌석, 총액과 페이지 정보를 담아 돌려준다")
+    void myReservations() throws Exception {
+        reserve("""
+                {"scheduleId": 1, "seatIds": [1]}
+                """).andExpect(status().isCreated());
+        reserve("""
+                {"scheduleId": 1, "seatIds": [2]}
+                """).andExpect(status().isCreated());
+
+        // 고정 시계라 두 예매의 시각이 같음 → 나중 예매(좌석 2)가 먼저
+        myReservations("")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(2))
+                .andExpect(jsonPath("$.content[0].reservationId").exists())
+                .andExpect(jsonPath("$.content[0].status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.content[0].performanceTitle").value("테스트 공연"))
+                .andExpect(jsonPath("$.content[0].startAt").value("2026-12-08T14:00:00"))
+                .andExpect(jsonPath("$.content[0].seats[0].seatId").value(2))
+                .andExpect(jsonPath("$.content[0].totalPrice").value(110000))
+                .andExpect(jsonPath("$.content[1].seats[0].seatId").value(1))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(10))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.hasNext").value(false));
+    }
+
+    @Test
+    @DisplayName("상태를 지정하면 그 상태의 예매만 돌려준다")
+    void myReservationsByStatus() throws Exception {
+        reserve("""
+                {"scheduleId": 1, "seatIds": [1]}
+                """).andExpect(status().isCreated());
+        reservationRepository.findAll().get(0).cancel(NOW);
+        reservationRepository.flush();
+        reserve("""
+                {"scheduleId": 1, "seatIds": [2]}
+                """).andExpect(status().isCreated());
+
+        myReservations("?status=CANCELED")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].status").value("CANCELED"))
+                .andExpect(jsonPath("$.content[0].seats[0].seatId").value(1));
+
+        myReservations("?status=CONFIRMED")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content.length()").value(1))
+                .andExpect(jsonPath("$.content[0].status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.content[0].seats[0].seatId").value(2));
+    }
+
+    @Test
+    @DisplayName("페이지 번호가 0~9를 벗어나면 400 VALIDATION_ERROR")
+    void myReservationsPageOutOfRange() throws Exception {
+        myReservations("?page=10")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+
+        myReservations("?page=-1")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    @DisplayName("없는 상태값으로 조회하면 400 VALIDATION_ERROR")
+    void myReservationsInvalidStatus() throws Exception {
+        myReservations("?status=ABC")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    @DisplayName("토큰 없이 내 예매 목록을 조회하면 401 UNAUTHORIZED")
+    void myReservationsUnauthenticated() throws Exception {
+        mvc.perform(get("/api/v1/reservations/me"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
     // 로그인한 회원(토큰)으로 예매 요청
     private ResultActions reserve(String json) throws Exception {
         return mvc.perform(post("/api/v1/reservations")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json));
+    }
+
+    // 로그인한 회원(토큰)으로 내 예매 목록 조회 (query: "?status=...&page=..." 형태, 없으면 "")
+    private ResultActions myReservations(String query) throws Exception {
+        return mvc.perform(get("/api/v1/reservations/me" + query)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken));
     }
 }

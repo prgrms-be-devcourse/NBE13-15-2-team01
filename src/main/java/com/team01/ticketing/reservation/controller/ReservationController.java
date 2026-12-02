@@ -1,12 +1,17 @@
 package com.team01.ticketing.reservation.controller;
 
+import com.team01.ticketing.reservation.dto.MyReservationResponse;
+import com.team01.ticketing.reservation.dto.PageResponse;
 import com.team01.ticketing.reservation.dto.ReservationCreateRequest;
 import com.team01.ticketing.reservation.dto.ReservationResponse;
+import com.team01.ticketing.reservation.entity.ReservationStatus;
 import com.team01.ticketing.reservation.service.ReservationPolicy;
 import com.team01.ticketing.reservation.service.ReservationService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -26,5 +31,16 @@ public class ReservationController {
     public ReservationResponse reserve(@AuthenticationPrincipal Long memberId,
                                        @Valid @RequestBody ReservationCreateRequest request) {
         return reservationService.reserve(memberId, request);
+    }
+
+    @GetMapping("/me")
+    @Operation(summary = "내 예매 목록", description = "최신순으로 한 페이지 10개씩, 최대 "
+            + ReservationService.MY_RESERVATIONS_MAX_PAGES + "페이지까지 조회합니다. " +
+            "status를 주면 그 상태의 예매만, 없으면 전체 예매를 조회합니다.")
+    public PageResponse<MyReservationResponse> getMyReservations(
+            @AuthenticationPrincipal Long memberId,
+            @RequestParam(required = false) ReservationStatus status,
+            @RequestParam(defaultValue = "0") @Min(0) @Max(ReservationService.MY_RESERVATIONS_MAX_PAGES - 1) int page) {
+        return reservationService.getMyReservations(memberId, status, page);
     }
 }

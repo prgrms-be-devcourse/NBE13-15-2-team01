@@ -3,7 +3,8 @@ package com.team01.ticketing.reservation;
 import com.team01.ticketing.error.BusinessException;
 import com.team01.ticketing.error.ErrorCode;
 import com.team01.ticketing.performance.Performance;
-import com.team01.ticketing.performance.PerformanceRepository;
+import com.team01.ticketing.performance.PerformanceService;
+import com.team01.ticketing.reservation.dto.MyReservationDetailResponse;
 import com.team01.ticketing.reservation.dto.MyReservationResponse;
 import com.team01.ticketing.reservation.dto.ReservationCreateRequest;
 import com.team01.ticketing.reservation.dto.ReservationResponse;
@@ -34,6 +35,7 @@ import org.springframework.data.domain.*;
 import java.sql.SQLIntegrityConstraintViolationException;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -54,6 +56,9 @@ class ReservationServiceTest {
     private static final Long MEMBER = 1L;
     private static final Long PERFORMANCE = 100L;
     private static final String PERFORMANCE_TITLE = "테스트 공연";
+    private static final String VENUE_NAME = "테스트 공연장";
+    private static final String POSTER_URL = "poster.jpg";
+    private static final Long RESERVATION = 1000L;
     private static final Long SCHEDULE = 10L;
     private static final int VIP_PRICE = 150000;
     private static final int R_PRICE = 110000;
@@ -67,7 +72,7 @@ class ReservationServiceTest {
     @Mock
     SeatRepository seatRepository;
     @Mock
-    PerformanceRepository performanceRepository;
+    PerformanceService performanceService;
 
     ReservationService reservationService;
 
@@ -76,7 +81,7 @@ class ReservationServiceTest {
         // 정책은 가짜가 아니라 고정 시계를 넣은 진짜 객체 → 실제 시각 규칙 그대로 적용
         reservationService = new ReservationService(
                 reservationRepository, reservationSeatRepository, scheduleService, seatRepository,
-                new ReservationPolicy(TestClocks.fixedAt(NOW)), performanceRepository);
+                new ReservationPolicy(TestClocks.fixedAt(NOW)), performanceService);
     }
 
     @Test
@@ -237,6 +242,35 @@ class ReservationServiceTest {
         givenSeats(vipSeat(1L));
     }
 
+    @Test
+    @DisplayName("내 예매 상세는 공연명, 공연장, 포스터, 일시, 좌석, 총액, 예매 상태를 담아 돌려준다")
+    void myReservationDetail() {
+        givenMyReservation(Reservation.create(MEMBER, SCHEDULE, List.of(2L, 1L), NOW),
+                rSeat(2L), vipSeat(1L)); // 좌석 조회 결과를 일부러 역순으로 → 응답 정렬 확인
+
+        MyReservationDetailResponse response = reservationService.getMyReservationDetail(MEMBER, RESERVATION);
+
+        assertThat(response.status()).isEqualTo(ReservationStatus.CONFIRMED);
+        assertThat(response.performanceTitle()).isEqualTo(PERFORMANCE_TITLE);
+        assertThat(response.venueName()).isEqualTo(VENUE_NAME);
+        assertThat(response.posterUrl()).isEqualTo(POSTER_URL);
+        assertThat(response.startAt()).isEqualTo(SHOW_START);
+        assertThat(response.seats()).extracting(ReservationResponse.SeatResponse::seatId).containsExactly(1L, 2L);
+        assertThat(response.totalPrice()).isEqualTo(VIP_PRICE + R_PRICE);
+    }
+
+    @Test
+    @DisplayName("조회한 예매가 내 예매가 아니면 회차 조회 없이 RESERVATION_NOT_FOUND")
+    void myReservationDetailNotFound() {
+        given(reservationRepository.findByMemberIdAndId(MEMBER, RESERVATION)).willReturn(Optional.empty());
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> reservationService.getMyReservationDetail(MEMBER, RESERVATION));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.RESERVATION_NOT_FOUND);
+        then(scheduleService).shouldHaveNoInteractions();
+    }
+
     // 예매 생성은 회차 상태를 보므로 상태를 더해서 깔아 둠
     private void givenSchedule(ScheduleStatus status) {
         Schedule schedule = schedule();
@@ -277,14 +311,17 @@ class ReservationServiceTest {
         return pageable.getValue();
     }
 
-    // 회원의 예매 목록과, 그 예매의 회차, 공연, 좌석 조회 결과를 깔아 둠
+    // 회원의 예매 목록과, 그 예매의 회차, 공연, 좌석 조회 결과를 깔아 둠 (목록 조회, 번호 조회 어느 쪽으로 꺼내도 나옴)
     private void givenMyReservation(Reservation reservation, Seat... seats) {
         Schedule schedule = schedule();
         Performance performance = performance();
         given(reservationRepository.findByMemberId(eq(MEMBER), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(reservation)));
+        given(reservationRepository.findByMemberIdAndId(MEMBER, RESERVATION)).willReturn(Optional.of(reservation));
         given(scheduleService.getSchedulesByIds(any())).willReturn(List.of(schedule));
-        given(performanceRepository.findAllById(any())).willReturn(List.of(performance));
+        given(scheduleService.getSchedule(SCHEDULE)).willReturn(schedule);
+        given(performanceService.getPerformancesByIds(any())).willReturn(List.of(performance));
+        given(performanceService.getPerformance(PERFORMANCE)).willReturn(performance);
         given(seatRepository.findAllById(any())).willReturn(List.of(seats));
     }
     
@@ -301,6 +338,8 @@ class ReservationServiceTest {
         Performance performance = mock(Performance.class);
         given(performance.getId()).willReturn(PERFORMANCE);
         given(performance.getTitle()).willReturn(PERFORMANCE_TITLE);
+        given(performance.getVenueName()).willReturn(VENUE_NAME);
+        given(performance.getPosterUrl()).willReturn(POSTER_URL);
         return performance;
     }
 

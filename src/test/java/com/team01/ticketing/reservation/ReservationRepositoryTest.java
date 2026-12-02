@@ -95,6 +95,15 @@ class ReservationRepositoryTest {
                 .containsExactly(confirmed.getId());
     }
 
+    @Test
+    @DisplayName("예매 번호로 찾을 때 본인 예매만 찾아지고, 다른 회원의 예매는 찾아지지 않는다")
+    void findMyReservationById() {
+        Reservation mine = save(MEMBER_1, SEAT_A1, NOW);
+
+        assertThat(reservationRepository.findByMemberIdAndId(MEMBER_1, mine.getId())).isPresent();
+        assertThat(reservationRepository.findByMemberIdAndId(MEMBER_2, mine.getId())).isEmpty();
+    }
+
     private List<Long> reservedSeatIds() {
         return reservationSeatRepository.findByScheduleIdAndActiveSeatIdIsNotNull(SCHEDULE).stream()
                 .map(ReservationSeat::getSeatId)

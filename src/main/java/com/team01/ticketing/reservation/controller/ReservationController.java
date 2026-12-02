@@ -1,9 +1,6 @@
 package com.team01.ticketing.reservation.controller;
 
-import com.team01.ticketing.reservation.dto.MyReservationResponse;
-import com.team01.ticketing.reservation.dto.PageResponse;
-import com.team01.ticketing.reservation.dto.ReservationCreateRequest;
-import com.team01.ticketing.reservation.dto.ReservationResponse;
+import com.team01.ticketing.reservation.dto.*;
 import com.team01.ticketing.reservation.entity.ReservationStatus;
 import com.team01.ticketing.reservation.service.ReservationPolicy;
 import com.team01.ticketing.reservation.service.ReservationService;
@@ -42,5 +39,13 @@ public class ReservationController {
             @RequestParam(required = false) ReservationStatus status,
             @RequestParam(defaultValue = "0") @Min(0) @Max(ReservationService.MY_RESERVATIONS_MAX_PAGES - 1) int page) {
         return reservationService.getMyReservations(memberId, status, page);
+    }
+
+    @GetMapping("/me/{reservationId}")
+    @Operation(summary = "내 예매 상세", description = "내 예매 한 건의 공연, 회차, 좌석, 총액, 취소 일시를 조회합니다. "
+            + "없거나 다른 회원의 예매면 404를 돌려줍니다")
+    public MyReservationDetailResponse getMyReservationDetail(@AuthenticationPrincipal Long memberId,
+                                                              @PathVariable Long reservationId) {
+        return reservationService.getMyReservationDetail(memberId, reservationId);
     }
 }

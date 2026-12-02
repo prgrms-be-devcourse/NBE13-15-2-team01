@@ -39,7 +39,7 @@ public class Reservation {
     @Column(name = "canceled_at")
     private LocalDateTime canceledAt;
 
-    @BatchSize(size = 10 )
+    @BatchSize(size = 10)
     @OneToMany(mappedBy = "reservation", cascade = CascadeType.PERSIST)
     private List<ReservationSeat> seats = new ArrayList<>();
 

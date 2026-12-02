@@ -3,11 +3,8 @@ package com.team01.ticketing.reservation.service;
 import com.team01.ticketing.error.BusinessException;
 import com.team01.ticketing.error.ErrorCode;
 import com.team01.ticketing.performance.Performance;
-import com.team01.ticketing.performance.PerformanceRepository;
-import com.team01.ticketing.reservation.dto.MyReservationResponse;
-import com.team01.ticketing.reservation.dto.PageResponse;
-import com.team01.ticketing.reservation.dto.ReservationCreateRequest;
-import com.team01.ticketing.reservation.dto.ReservationResponse;
+import com.team01.ticketing.performance.PerformanceService;
+import com.team01.ticketing.reservation.dto.*;
 import com.team01.ticketing.reservation.entity.Reservation;
 import com.team01.ticketing.reservation.entity.ReservationSeat;
 import com.team01.ticketing.reservation.entity.ReservationStatus;
@@ -52,7 +49,7 @@ public class ReservationService {
     private final ScheduleService scheduleService;
     private final SeatRepository seatRepository;
     private final ReservationPolicy reservationPolicy;
-    private final PerformanceRepository performanceRepository;
+    private final PerformanceService performanceService;
 
     @Transactional
     public ReservationResponse reserve(Long memberId, ReservationCreateRequest request) {
@@ -78,6 +75,19 @@ public class ReservationService {
                 ? reservationRepository.findByMemberId(memberId, pageable)
                 : reservationRepository.findByMemberIdAndStatus(memberId, status, pageable);
         return PageResponse.from(toMyReservationResponses(reservations), MY_RESERVATIONS_MAX_PAGES);
+    }
+
+    // 내 예매 상세
+    public MyReservationDetailResponse getMyReservationDetail(Long memberId, Long reservationId) {
+        Reservation reservation = findMyReservation(memberId, reservationId);
+        Schedule schedule = scheduleService.getSchedule(reservation.getScheduleId());
+        Performance performance = performanceService.getPerformance(schedule.getPerformanceId());
+        List<Long> seatIds = reservation.getSeats().stream()
+                .map(ReservationSeat::getSeatId)
+                .toList();
+        List<Seat> seats = seatRepository.findAllById(seatIds);
+
+        return MyReservationDetailResponse.of(reservation, schedule, performance, seats);
     }
 
     // 같은 좌석 중복 선택: API 요청은 DTO(@UniqueElements)가 먼저 거름. 컨트롤러 외 호출 대비 안전장치
@@ -151,7 +161,7 @@ public class ReservationService {
         Set<Long> performanceIds = schedules.values().stream()
                 .map(Schedule::getPerformanceId)
                 .collect(Collectors.toSet());
-        Map<Long, Performance> performances = performanceRepository.findAllById(performanceIds).stream()
+        Map<Long, Performance> performances = performanceService.getPerformancesByIds(performanceIds).stream()
                 .collect(Collectors.toMap(Performance::getId, performance -> performance));
 
         Set<Long> seatIds = reservations.stream()
@@ -168,5 +178,11 @@ public class ReservationService {
                     .toList();
             return MyReservationResponse.of(reservation, schedule, performances.get(schedule.getPerformanceId()), seatsOfReservation);
         });
+    }
+
+    // 번호로 내 예매 한 건 조회 (없거나 남의 예매 번호면 404)
+    private Reservation findMyReservation(Long memberId, Long reservationId) {
+        return reservationRepository.findByMemberIdAndId(memberId, reservationId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESERVATION_NOT_FOUND));
     }
 }

@@ -2,6 +2,8 @@ package com.team01.ticketing.performance;
 
 import com.team01.ticketing.error.BusinessException;
 import com.team01.ticketing.error.ErrorCode;
+
+import java.util.Collection;
 import java.util.List;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
@@ -43,6 +45,10 @@ public class PerformanceService {
     public Performance getPerformance(Long performanceId) {
         return performanceRepository.findById(performanceId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.PERFORMANCE_NOT_FOUND));
+    }
+
+    public List<Performance> getPerformancesByIds(Collection<Long> performanceIds) {
+        return performanceRepository.findAllById(performanceIds);
     }
 
     public Performance createPerformance(Performance performance) {

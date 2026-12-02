@@ -110,10 +110,10 @@ class AuthApiTests {
     @Test
     @DisplayName("refresh 쿠키로 재발급하면 200과 새 access 토큰을 돌려주고, refresh 쿠키도 새로 내려준다")
     void reissue() throws Exception {
-        // 로그인 API를 거치지 않고 refresh 토큰을 바로 발급 (브라우저가 들고 있는 쿠키 역할)
-        String refreshToken = jwtService.createRefresh(member.getId());
+        // 로그인해서 서버에 저장된 refresh 토큰을 쿠키로 받음
+        Cookie refreshCookie = loginAndGetRefreshCookie();
 
-        reissue(new Cookie(COOKIE_NAME, refreshToken))
+        reissue(refreshCookie)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.accessToken").isString())
                 .andExpect(cookie().exists(COOKIE_NAME))
@@ -122,10 +122,47 @@ class AuthApiTests {
     }
 
     @Test
+    @DisplayName("서버에 저장되지 않은 refresh 토큰이면 서명이 올바라도 401 UNAUTHORIZED")
+    void reissueWithNotStoredToken() throws Exception {
+        // 로그인 API를 거치지 않고 만든 토큰 (서명·만료는 정상, 서버 저장소에는 없음)
+        String notStored = jwtService.createRefresh(member.getId());
+
+        reissue(new Cookie(COOKIE_NAME, notStored))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    @DisplayName("재발급에 한 번 쓴 refresh 토큰은 다시 쓸 수 없고, 새로 받은 토큰만 재발급된다")
+    void reuseRotatedToken() throws Exception {
+        Cookie oldCookie = loginAndGetRefreshCookie();
+        Cookie newCookie = reissue(oldCookie)
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getCookie(COOKIE_NAME);
+
+        // 예전 토큰은 이미 교체되어 거절
+        reissue(oldCookie)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        // 예전 토큰 요청이 거절되어도 최신 토큰은 그대로 사용 가능 (그 요청만 거절)
+        reissue(newCookie).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("다시 로그인하면 이전 로그인의 refresh 토큰은 재발급할 수 없다")
+    void reissueAfterNewLogin() throws Exception {
+        Cookie firstCookie = loginAndGetRefreshCookie();
+        Cookie secondCookie = loginAndGetRefreshCookie();
+
+        reissue(firstCookie).andExpect(status().isUnauthorized());
+        reissue(secondCookie).andExpect(status().isOk());
+    }
+
+    @Test
     @DisplayName("refresh 쿠키 없이 재발급하면 401 UNAUTHORIZED")
     void reissueWithoutCookie() throws Exception {
         mvc.perform(post("/api/v1/auth/token/refresh")
-                .header(HttpHeaders.ORIGIN, ORIGIN))
+                        .header(HttpHeaders.ORIGIN, ORIGIN))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
@@ -147,7 +184,7 @@ class AuthApiTests {
         String refreshToken = jwtService.createRefresh(member.getId());
 
         mvc.perform(get("/api/v1/members/me")
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshToken))
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshToken))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
@@ -160,6 +197,43 @@ class AuthApiTests {
                 .andExpect(cookie().value(COOKIE_NAME, ""))
                 .andExpect(cookie().maxAge(COOKIE_NAME, 0))
                 .andExpect(cookie().path(COOKIE_NAME, COOKIE_PATH));
+    }
+
+    @Test
+    @DisplayName("로그아웃하면 서버에 저장된 refresh 토큰이 지워져, 같은 토큰으로 재발급할 수 없다")
+    void reissueAfterLogout() throws Exception {
+        Cookie refreshCookie = loginAndGetRefreshCookie();
+
+        logout(refreshCookie)
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().maxAge(COOKIE_NAME, 0));
+
+        // 로그아웃 전에 토큰이 유출된 경우(개발자도구, 네트워크 가로채기 등)를 흉내 냄 -> 서버에 없으므로 거절
+        reissue(refreshCookie)
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    @DisplayName("예전 refresh 토큰으로 로그아웃해도 현재 로그인(최신 토큰)은 유지된다")
+    void logoutWithOldToken() throws Exception {
+        Cookie oldCookie = loginAndGetRefreshCookie();
+        Cookie newCookie = reissue(oldCookie)
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getCookie(COOKIE_NAME);
+
+        // 쿠키 삭제 응답은 그대로 내보냄
+        logout(oldCookie).andExpect(status().isNoContent());
+        // 저장된 토큰과 달라서 서버의 토큰은 지우지 않음
+        reissue(newCookie).andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("만료·위조된 refresh 쿠키로 로그아웃해도 204, 쿠키 삭제 응답을 보낸다")
+    void logoutWithInvalidToken() throws Exception {
+        logout(new Cookie(COOKIE_NAME, "invalid.refresh.token"))
+                .andExpect(status().isNoContent())
+                .andExpect(cookie().maxAge(COOKIE_NAME, 0));
     }
 
     @Test
@@ -183,8 +257,8 @@ class AuthApiTests {
         String refreshToken = jwtService.createRefresh(member.getId());
 
         mvc.perform(post("/api/v1/auth/token/refresh")
-                .header(HttpHeaders.ORIGIN, "http://evil.example")
-                .cookie(new Cookie(COOKIE_NAME, refreshToken)))
+                        .header(HttpHeaders.ORIGIN, "http://evil.example")
+                        .cookie(new Cookie(COOKIE_NAME, refreshToken)))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("FORBIDDEN"));
     }
@@ -194,6 +268,15 @@ class AuthApiTests {
         return mvc.perform(post("/api/v1/auth/login")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json));
+    }
+
+    // 로그인해서 응답의 refresh 쿠키를 꺼냄 (서버 저장소에 저장된 토큰)
+    private Cookie loginAndGetRefreshCookie() throws Exception {
+        return login("""
+                {"email": "auth-test@example.test", "password": "password1!"}
+                """)
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getCookie(COOKIE_NAME);
     }
 
     // 허용된 Origin에서 refresh 쿠키를 붙여 재발급 요청 (브라우저가 하는 일)
@@ -207,5 +290,12 @@ class AuthApiTests {
     private ResultActions logout(String origin) throws Exception {
         return mvc.perform(post("/api/v1/auth/logout")
                 .header(HttpHeaders.ORIGIN, origin));
+    }
+
+    // 지정한 Origin에서 refresh 쿠키를 붙여 로그아웃 요청
+    private ResultActions logout(Cookie refreshCookie) throws Exception {
+        return mvc.perform(post("/api/v1/auth/logout")
+                .header(HttpHeaders.ORIGIN, ORIGIN)
+                .cookie(refreshCookie));
     }
 }

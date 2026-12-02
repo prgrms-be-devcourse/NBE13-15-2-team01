@@ -2,15 +2,10 @@ package com.team01.ticketing.kopis;
 
 import com.team01.ticketing.error.BusinessException;
 import com.team01.ticketing.error.ErrorCode;
-import java.io.ByteArrayInputStream;
-import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
-import java.util.ArrayList;
-import java.util.List;
-import javax.xml.XMLConstants;
-import javax.xml.parsers.DocumentBuilderFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -19,6 +14,16 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 import org.xml.sax.InputSource;
 
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilderFactory;
+import java.io.ByteArrayInputStream;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.ArrayList;
+import java.util.List;
+
+@Slf4j
 @Component
 @EnableConfigurationProperties(KopisProperties.class)
 public class KopisClient {
@@ -32,11 +37,28 @@ public class KopisClient {
 
     public KopisClient(KopisProperties properties) {
         this.properties = properties;
-        this.restClient = RestClient.create(properties.baseUrl());
+        SimpleClientHttpRequestFactory requestFactory = new SimpleClientHttpRequestFactory();
+        requestFactory.setConnectTimeout(5000);
+        requestFactory.setReadTimeout(15000);
+        this.restClient = RestClient.builder()
+                .baseUrl(properties.baseUrl())
+                .requestFactory(requestFactory)
+                .defaultHeader(HttpHeaders.USER_AGENT,
+                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36")
+                .defaultHeader(HttpHeaders.ACCEPT, "application/xml, text/xml, */*")
+                .requestInterceptor((request, body, execution) -> {
+                    log.info("KOPIS 요청: {} {} {}", request.getMethod(),
+                            request.getURI().toString().replace(properties.serviceKey(), "***"),
+                            request.getHeaders());
+                    return execution.execute(request, body);
+                })
+                .build();
+        log.info("KOPIS 요청 방식: {}", requestFactory.getClass().getSimpleName());
     }
 
     public List<KopisPerformanceItem> fetchPerformances(LocalDate from, LocalDate to, int page) {
         if (properties.serviceKey() == null || properties.serviceKey().isBlank()) {
+            log.warn("KOPIS 서비스 키가 설정되지 않았습니다.");
             throw new BusinessException(ErrorCode.KOPIS_API_FAILED);
         }
 
@@ -54,6 +76,8 @@ public class KopisClient {
                     .retrieve()
                     .body(byte[].class);
         } catch (RestClientException e) {
+            String message = String.valueOf(e.getMessage()).replace(properties.serviceKey(), "***");
+            log.warn("KOPIS 호출 실패: {} {}", e.getClass().getSimpleName(), message);
             throw new BusinessException(ErrorCode.KOPIS_API_FAILED);
         }
 
@@ -91,6 +115,7 @@ public class KopisClient {
             }
             return items;
         } catch (Exception e) {
+            log.warn("KOPIS 응답 파싱 실패: {} {}", e.getClass().getSimpleName(), e.getMessage());
             throw new BusinessException(ErrorCode.KOPIS_API_FAILED);
         }
     }

@@ -16,8 +16,28 @@ public class PerformanceService {
         this.performanceRepository = performanceRepository;
     }
 
+    private static final int MAX_KEYWORD_LENGTH = 100;
+
     public List<Performance> getPerformances() {
         return performanceRepository.findAllByOrderByIdAsc();
+    }
+
+    public List<Performance> searchPerformances(String keyword, String genre) {
+        String trimmedKeyword = keyword == null ? "" : keyword.trim();
+        String trimmedGenre = genre == null ? "" : genre.trim();
+        if (trimmedKeyword.isEmpty() && trimmedGenre.isEmpty()) {
+            return getPerformances();
+        }
+        return performanceRepository.search(likePattern(trimmedKeyword), trimmedGenre);
+    }
+
+    static String likePattern(String keyword) {
+        String limited = keyword.length() > MAX_KEYWORD_LENGTH ? keyword.substring(0, MAX_KEYWORD_LENGTH) : keyword;
+        String escaped = limited
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
+        return "%" + escaped + "%";
     }
 
     public Performance getPerformance(Long performanceId) {

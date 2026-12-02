@@ -14,13 +14,15 @@
     <div class="shell header-inner">
       <a class="brand" href="#top" aria-label="자리있죠? 홈"><span class="brand-icon" aria-hidden="true"></span>자리있죠?</a>
       <nav class="site-nav" aria-label="주 메뉴">
-        <a class="nav-link" href="#performances">공연 둘러보기</a>
+        <a class="nav-link" id="nav-bookable" href="#performances">예매 가능 공연</a>
+        <a class="nav-link" id="nav-all" href="#performances">전체공연</a>
         <button class="button auth-button" id="open-login" type="button" hidden>로그인</button>
         <button class="button auth-button" id="open-signup" type="button" hidden>회원가입</button>
         <div class="account" id="account" hidden>
           <span id="account-name"></span>
           <button class="button auth-button" id="open-profile" type="button">내 정보</button>
           <button class="button auth-button" id="open-performance-form" type="button" hidden>공연 등록</button>
+          <button class="button auth-button" id="open-kopis-import" type="button" hidden>KOPIS 가져오기</button>
           <button class="button auth-button" id="logout" type="button">로그아웃</button>
         </div>
       </nav>
@@ -46,13 +48,19 @@
       <div class="mode-banner" id="preview-banner" hidden>
         <span>샘플 화면을 보고 있습니다.</span><a href="index.html#performances">실제 공연 목록으로 <span aria-hidden="true">→</span></a>
       </div>
+      <div class="filters view-tabs" id="view-tabs" role="group" aria-label="공연 보기 방식">
+        <button class="filter" id="tab-bookable" type="button" aria-pressed="true">예매 가능 공연</button>
+        <button class="filter" id="tab-all" type="button" aria-pressed="false">전체공연</button>
+        <button class="filter" id="tab-wished" type="button" aria-pressed="false" hidden>찜한 공연</button>
+      </div>
       <div class="catalog-heading">
-        <h2 id="catalog-heading">공연 둘러보기</h2>
+        <h2 id="catalog-heading">예매 가능한 공연</h2>
         <label class="search">
           <span class="search-icon" aria-hidden="true"></span>
           <input id="search" type="search" aria-label="공연명 또는 공연장으로 검색" placeholder="공연명 또는 공연장 검색" disabled>
         </label>
       </div>
+      <p class="field-help" id="view-help">공연 시작 1개월 전부터 공연 시작일까지 예매할 수 있습니다.</p>
       <div class="catalog-tools">
         <div id="filters" class="filters" role="group" aria-label="장르 필터"></div>
         <p id="results-count" class="results-count" role="status"></p>
@@ -145,6 +153,29 @@
       <input id="performance-poster" name="posterUrl" type="url" maxlength="500" placeholder="https://">
       <p class="login-error" id="performance-form-error" role="alert"></p>
       <button class="button button-primary" id="submit-performance" type="submit">등록하기</button>
+    </form>
+  </dialog>
+
+  <dialog class="login-dialog" id="kopis-import-dialog" aria-labelledby="kopis-import-heading">
+    <div class="dialog-header">
+      <h2 id="kopis-import-heading">KOPIS 공연 가져오기</h2>
+      <form method="dialog"><button class="close-button" id="close-kopis-import" type="submit" aria-label="KOPIS 가져오기 창 닫기">×</button></form>
+    </div>
+    <form class="dialog-body login-form" id="kopis-import-form">
+      <div class="performance-dates">
+        <div>
+          <label for="kopis-from">시작일</label>
+          <input id="kopis-from" name="from" type="date" required>
+        </div>
+        <div>
+          <label for="kopis-to">종료일</label>
+          <input id="kopis-to" name="to" type="date" required>
+        </div>
+      </div>
+      <p class="field-help">공연예술통합전산망(KOPIS)에서 해당 기간의 공연을 가져와 저장합니다. 호출 제한 때문에 최대 31일까지 가능하며, 기간이 길면 1분 가까이 걸릴 수 있습니다.</p>
+      <p class="auth-notice" id="kopis-import-status" role="status"></p>
+      <p class="login-error" id="kopis-import-error" role="alert"></p>
+      <button class="button button-primary" id="submit-kopis-import" type="submit">가져오기</button>
     </form>
   </dialog>
 

@@ -75,3 +75,13 @@ CREATE TABLE IF NOT EXISTS reservation_seat (
         OR (status <> 'CANCELED' AND active_seat_id = seat_id)
     )
 );
+
+CREATE TABLE IF NOT EXISTS wish (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    member_id BIGINT NOT NULL,
+    performance_id BIGINT NOT NULL,
+    created_at DATETIME NOT NULL,
+    CONSTRAINT fk_wish_member FOREIGN KEY (member_id) REFERENCES member (id) ON DELETE CASCADE,
+    CONSTRAINT fk_wish_performance FOREIGN KEY (performance_id) REFERENCES performance (id) ON DELETE CASCADE,
+    CONSTRAINT uk_wish_member_performance UNIQUE (member_id, performance_id)
+);

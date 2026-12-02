@@ -129,6 +129,18 @@ h1, h2, h3, p, dl, dd { margin: 0; }
 .filter:hover { border-color: var(--accent); color: var(--accent); }
 .filter[aria-pressed="true"] { background: var(--accent-soft); border-color: #bdd1fb; color: var(--accent-dark); }
 .results-count { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.view-tabs { margin-bottom: 18px; }
+.card-booking { color: var(--accent-dark); font-weight: 750; }
+.card-booking-muted { color: var(--muted); font-weight: 600; }
+.card-wrap { position: relative; height: 100%; }
+.wish-button {
+  position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; padding: 0; border-radius: 50%;
+  border: 1px solid var(--border); background: #ffffffe6; color: var(--muted); font-size: 20px; line-height: 1;
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+}
+.wish-button:hover { border-color: #e0245e; color: #e0245e; }
+.wish-button[aria-pressed="true"] { border-color: #f3b6c8; background: #fff0f4; color: #e0245e; }
+.wish-button:disabled { opacity: .6; cursor: progress; }
 .card-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 22px; }
 .card-grid:not(:empty), #catalog-status:not(:empty) { margin-top: 22px; }
 .card {

@@ -17,7 +17,7 @@ class ReservationPolicyTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 12, 0);
 
-    // 12/8 19:00 회차 → 예매 오픈은 12/1 00:00
+    // 12/8 19:00 회차의 예매 오픈은 12/1 00:00
     private static final LocalDateTime SHOW_START = LocalDateTime.of(2026, 12, 8, 19, 0);
     private final ReservationPolicy policy = new ReservationPolicy(TestClocks.fixedAt(NOW));
 
@@ -87,6 +87,18 @@ class ReservationPolicyTest {
     @DisplayName("마감된 회차도 공연 시작 전이면 취소할 수 있다")
     void cancellableWhenClosedBeforeStart() {
         assertThat(policy.isCancellable(schedule(ScheduleStatus.CLOSED, SHOW_START), SHOW_START.minusSeconds(1))).isTrue();
+    }
+
+    @Test
+    @DisplayName("결제 마감(예매 후 15분) 1초 전까지는 결제 시간이 남아 있다")
+    void paymentNotExpiredBeforeDeadline() {
+        assertThat(policy.isPaymentExpired(NOW, NOW.plusMinutes(15).minusSeconds(1))).isFalse();
+    }
+
+    @Test
+    @DisplayName("결제 마감 정각부터 결제 시간이 지난 것으로 본다")
+    void paymentExpiredAtDeadline() {
+        assertThat(policy.isPaymentExpired(NOW, NOW.plusMinutes(15))).isTrue();
     }
 
     private Schedule schedule(ScheduleStatus status, LocalDateTime startAt) {

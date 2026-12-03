@@ -37,7 +37,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @Sql("/sql/reservation-fixture.sql")
 class ReservationControllerTest {
 
-    // 현재 시각 12/1 12:00 → 12/8 회차들은 예매 오픈(12/1 00:00) 지남 + 시작 전
+    // 현재 시각 12/1 12:00 기준으로 12/8 회차들은 예매 오픈(12/1 00:00) 이후이고 시작 전
     // 회차 1(OPEN)은 예매 가능, 회차 2는 마감(CLOSED) 상태로만 막힘
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 12, 0);
     private static final Long MEMBER_ID = 1L;
@@ -220,7 +220,7 @@ class ReservationControllerTest {
                 {"scheduleId": 1, "seatIds": [2]}
                 """).andExpect(status().isCreated());
 
-        // 고정 시계라 두 예매의 시각이 같음 → 나중 예매(좌석 2)가 먼저
+        // 고정 시계라 두 예매의 시각이 같아서 나중 예매(좌석 2)가 먼저
         myReservations("")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2))

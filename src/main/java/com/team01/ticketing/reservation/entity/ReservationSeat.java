@@ -52,6 +52,10 @@ public class ReservationSeat {
         return seat;
     }
 
+    void confirm() {
+        status = ReservationStatus.CONFIRMED;
+    }
+
     // Reservation.cancel()에서만 호출
     void cancel(LocalDateTime now) {
         status = ReservationStatus.CANCELED;

@@ -2,6 +2,7 @@ package com.team01.ticketing.reservation.dto;
 
 import com.team01.ticketing.reservation.entity.Reservation;
 import com.team01.ticketing.reservation.entity.ReservationStatus;
+import com.team01.ticketing.reservation.service.ReservationPolicy;
 import com.team01.ticketing.seat.Seat;
 
 import java.time.LocalDateTime;
@@ -13,6 +14,7 @@ public record ReservationResponse(
         Long scheduleId,
         ReservationStatus status,
         LocalDateTime reservedAt,
+        LocalDateTime expiresAt,
         int totalPrice,
         List<SeatResponse> seats) {
 
@@ -36,6 +38,9 @@ public record ReservationResponse(
                 reservation.getScheduleId(),
                 reservation.getStatus(),
                 reservation.getReservedAt(),
+                reservation.getStatus() == ReservationStatus.PENDING
+                        ? ReservationPolicy.paymentDeadline(reservation.getReservedAt())
+                        : null,
                 totalPrice,
                 seatResponses
         );

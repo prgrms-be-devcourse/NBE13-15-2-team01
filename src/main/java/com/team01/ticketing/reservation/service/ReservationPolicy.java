@@ -16,6 +16,8 @@ public class ReservationPolicy {
     // 회차 시작 며칠 전 00:00부터 예매를 여는지
     private static final int BOOKING_OPEN_DAYS_BEFORE = 7;
 
+    public static final int PAYMENT_TIMEOUT_MINUTES = 15;
+
     private final Clock clock;
 
     public ReservationPolicy(Clock clock) {
@@ -32,6 +34,14 @@ public class ReservationPolicy {
         return schedule.getStatus() == ScheduleStatus.OPEN
                 && !now.isBefore(bookingOpenAt(startAt))
                 && now.isBefore(startAt);
+    }
+
+    public static LocalDateTime paymentDeadline(LocalDateTime reservedAt) {
+        return reservedAt.plusMinutes(PAYMENT_TIMEOUT_MINUTES);
+    }
+
+    public boolean isPaymentExpired(LocalDateTime reservedAt, LocalDateTime now) {
+        return !now.isBefore(paymentDeadline(reservedAt));
     }
 
     // 이미 예매 중인 좌석 수 + 이번 요청 좌석 수가 회차당 최대 매수 이하인지 확인

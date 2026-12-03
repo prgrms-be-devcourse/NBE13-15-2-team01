@@ -24,7 +24,7 @@ public class ReservationController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "예매 생성", description = "회차와 좌석(최대 " + ReservationPolicy.MAX_SEATS_PER_SCHEDULE + "석)을 골라 예매합니다. 하나라도 예매할 수 없으면 전체 실패합니다.")
+    @Operation(summary = "예매 생성", description = "회차와 좌석(최대 " + ReservationPolicy.MAX_SEATS_PER_SCHEDULE + "석)을 골라 좌석을 잡습니다. 결제 대기(PENDING) 상태로 생성되며 " + ReservationPolicy.PAYMENT_TIMEOUT_MINUTES + "분 안에 결제하지 않으면 자동 취소되어 좌석이 풀립니다. 하나라도 예매할 수 없으면 전체 실패합니다.")
     public ReservationResponse reserve(@AuthenticationPrincipal Long memberId,
                                        @Valid @RequestBody ReservationCreateRequest request) {
         return reservationService.reserve(memberId, request);

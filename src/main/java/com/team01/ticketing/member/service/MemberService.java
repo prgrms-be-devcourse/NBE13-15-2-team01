@@ -9,6 +9,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.nio.charset.StandardCharsets;
@@ -67,5 +68,12 @@ public class MemberService {
         }
         member.changePassword(passwordEncoder.encode(request.newPassword()));
         return authService.issueAfterPasswordChange(member);
+    }
+    
+    // 회원 행을 잠가 같은 회원의 요청을 순서대로 처리 (부른 쪽 트랜잭션이 끝날 때 풀림)
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockMember(Long memberId) {
+        memberRepository.findByIdForUpdate(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
     }
 }

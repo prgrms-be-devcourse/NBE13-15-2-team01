@@ -2,6 +2,7 @@ package com.team01.ticketing.reservation;
 
 import com.team01.ticketing.error.BusinessException;
 import com.team01.ticketing.error.ErrorCode;
+import com.team01.ticketing.member.service.MemberService;
 import com.team01.ticketing.performance.Performance;
 import com.team01.ticketing.performance.PerformanceService;
 import com.team01.ticketing.reservation.dto.MyReservationDetailResponse;
@@ -73,6 +74,8 @@ class ReservationServiceTest {
     SeatRepository seatRepository;
     @Mock
     PerformanceService performanceService;
+    @Mock
+    MemberService memberService;
 
     ReservationService reservationService;
 
@@ -81,7 +84,7 @@ class ReservationServiceTest {
         // 정책은 가짜가 아니라 고정 시계를 넣은 진짜 객체 (실제 시각 규칙 그대로 적용)
         reservationService = new ReservationService(
                 reservationRepository, reservationSeatRepository, scheduleService, seatRepository,
-                new ReservationPolicy(TestClocks.fixedAt(NOW)), performanceService);
+                new ReservationPolicy(TestClocks.fixedAt(NOW)), performanceService, memberService);
     }
 
     @Test

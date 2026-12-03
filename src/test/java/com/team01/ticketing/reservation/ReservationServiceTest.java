@@ -271,10 +271,55 @@ class ReservationServiceTest {
         then(scheduleService).shouldHaveNoInteractions();
     }
 
+    @Test
+    @DisplayName("공연 시작 전이면 내 예매를 취소하고 취소 상태와 취소 일시를 돌려준다")
+    void cancelMyReservation() {
+        givenMyReservation(Reservation.create(MEMBER, SCHEDULE, List.of(1L), NOW), vipSeat(1L));
+
+        MyReservationDetailResponse response = reservationService.cancelMyReservation(MEMBER, RESERVATION);
+
+        assertThat(response.status()).isEqualTo(ReservationStatus.CANCELED);
+        assertThat(response.canceledAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    @DisplayName("공연이 시작했으면 CANCEL_NOT_ALLOWED이고 예매는 그대로 유지된다")
+    void cancelAfterStart() {
+        Reservation reservation = Reservation.create(MEMBER, SCHEDULE, List.of(1L), NOW);
+        givenMyReservation(reservation, vipSeat(1L));
+        givenStartedSchedule();
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> reservationService.cancelMyReservation(MEMBER, RESERVATION));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CANCEL_NOT_ALLOWED);
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
+    }
+
+    @Test
+    @DisplayName("이미 취소한 예매면 RESERVATION_ALREADY_CANCELED")
+    void cancelAlreadyCanceled() {
+        Reservation reservation = Reservation.create(MEMBER, SCHEDULE, List.of(1L), NOW);
+        reservation.cancel(NOW);
+        givenMyReservation(reservation, vipSeat(1L));
+
+        BusinessException e = assertThrows(BusinessException.class,
+                () -> reservationService.cancelMyReservation(MEMBER, RESERVATION));
+
+        assertThat(e.getErrorCode()).isEqualTo(ErrorCode.RESERVATION_ALREADY_CANCELED);
+    }
+
     // 예매 생성은 회차 상태를 보므로 상태를 더해서 깔아 둠
     private void givenSchedule(ScheduleStatus status) {
         Schedule schedule = schedule();
         given(schedule.getStatus()).willReturn(status);
+        given(scheduleService.getSchedule(SCHEDULE)).willReturn(schedule);
+    }
+
+    // 시작 시각이 지금(NOW)인 회차로 덮어씀
+    private void givenStartedSchedule() {
+        Schedule schedule = schedule();
+        given(schedule.getStartAt()).willReturn(NOW);
         given(scheduleService.getSchedule(SCHEDULE)).willReturn(schedule);
     }
 

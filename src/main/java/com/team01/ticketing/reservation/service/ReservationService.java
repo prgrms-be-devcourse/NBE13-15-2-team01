@@ -102,7 +102,7 @@ public class ReservationService {
         }
     }
 
-    // 회차: 없으면 404(ScheduleService), 마감·시작 후면 409
+    // 회차: 없으면 404(ScheduleService), 마감이나 시작 후면 409
     private void validateBookable(Long scheduleId, LocalDateTime now) {
         Schedule schedule = scheduleService.getSchedule(scheduleId);
         if (!reservationPolicy.isBookable(schedule, now)) {
@@ -110,7 +110,7 @@ public class ReservationService {
         }
     }
 
-    // 이 회차 좌석 중 요청한 것만 조회 → 개수가 다르면 없는 좌석이나 다른 회차 좌석이 섞인 것
+    // 이 회차 좌석 중 요청한 것만 조회. 개수가 다르면 없는 좌석이나 다른 회차 좌석이 섞인 것
     private List<Seat> findSeatsOfSchedule(Long scheduleId, List<Long> seatIds) {
         List<Seat> seats = seatRepository.findAllByScheduleIdAndIdInOrderByIdAsc(scheduleId, seatIds);
         if (seats.size() != seatIds.size()) {
@@ -156,7 +156,7 @@ public class ReservationService {
         }
     }
 
-    // 예매 저장 시 걸릴 수 있는 UNIQUE는 active_seat_id 하나 → MySQL 중복 키(1062) = 이미 예매된 좌석
+    // 예매 저장 시 걸릴 수 있는 UNIQUE는 active_seat_id 하나라서 MySQL 중복 키(1062)면 이미 예매된 좌석
     private boolean isSeatAlreadyReserved(DataIntegrityViolationException e) {
         return e.getMostSpecificCause() instanceof SQLException sqlException
                 && sqlException.getErrorCode() == MYSQL_DUPLICATE_KEY;

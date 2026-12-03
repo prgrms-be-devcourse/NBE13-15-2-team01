@@ -5,5 +5,7 @@ spring:
     database:
       replace: none
 ticketing:
+  redis:
+    enabled: false
   jwt:
     secret: test-only-jwt-secret-do-not-use-in-production-0123456789

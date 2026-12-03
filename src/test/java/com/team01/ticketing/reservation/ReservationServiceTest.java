@@ -388,6 +388,7 @@ class ReservationServiceTest {
         given(reservationRepository.findByMemberId(eq(MEMBER), any(Pageable.class)))
                 .willReturn(new PageImpl<>(List.of(reservation)));
         given(reservationRepository.findByMemberIdAndId(MEMBER, RESERVATION)).willReturn(Optional.of(reservation));
+        given(reservationRepository.findByMemberIdAndIdForUpdate(MEMBER, RESERVATION)).willReturn(Optional.of(reservation));
         given(scheduleService.getSchedulesByIds(any())).willReturn(List.of(schedule));
         given(scheduleService.getSchedule(SCHEDULE)).willReturn(schedule);
         given(performanceService.getPerformancesByIds(any())).willReturn(List.of(performance));

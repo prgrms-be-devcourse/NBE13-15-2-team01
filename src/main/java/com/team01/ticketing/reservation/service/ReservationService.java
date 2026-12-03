@@ -81,13 +81,18 @@ public class ReservationService {
     public MyReservationDetailResponse getMyReservationDetail(Long memberId, Long reservationId) {
         Reservation reservation = findMyReservation(memberId, reservationId);
         Schedule schedule = scheduleService.getSchedule(reservation.getScheduleId());
-        Performance performance = performanceService.getPerformance(schedule.getPerformanceId());
-        List<Long> seatIds = reservation.getSeats().stream()
-                .map(ReservationSeat::getSeatId)
-                .toList();
-        List<Seat> seats = seatRepository.findAllById(seatIds);
+        return toDetailResponse(reservation, schedule);
+    }
 
-        return MyReservationDetailResponse.of(reservation, schedule, performance, seats);
+    // 내 예매 취소 (공연 시작 전까지)
+    @Transactional
+    public MyReservationDetailResponse cancelMyReservation(Long memberId, Long reservationId) {
+        Reservation reservation = findMyReservation(memberId, reservationId);
+        Schedule schedule = scheduleService.getSchedule(reservation.getScheduleId());
+        LocalDateTime now = reservationPolicy.now();
+        validateCancellable(schedule, now);
+        reservation.cancel(now);
+        return toDetailResponse(reservation, schedule);
     }
 
     // 같은 좌석 중복 선택: API 요청은 DTO(@UniqueElements)가 먼저 거름. 컨트롤러 외 호출 대비 안전장치
@@ -120,6 +125,13 @@ public class ReservationService {
                 .countByMemberIdAndScheduleIdAndActiveSeatIdIsNotNull(memberId, scheduleId);
         if (!reservationPolicy.isWithinTicketLimit(reservedCount, requestCount)) {
             throw new BusinessException(ErrorCode.TICKET_LIMIT_EXCEEDED);
+        }
+    }
+
+    // 공연 시작 후면 409
+    private void validateCancellable(Schedule schedule, LocalDateTime now) {
+        if (!reservationPolicy.isCancellable(schedule, now)) {
+            throw new BusinessException(ErrorCode.CANCEL_NOT_ALLOWED);
         }
     }
 
@@ -184,5 +196,16 @@ public class ReservationService {
     private Reservation findMyReservation(Long memberId, Long reservationId) {
         return reservationRepository.findByMemberIdAndId(memberId, reservationId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESERVATION_NOT_FOUND));
+    }
+
+    // 예매에 공연, 좌석 정보를 붙여 상세 응답으로 변환
+    private MyReservationDetailResponse toDetailResponse(Reservation reservation, Schedule schedule) {
+        Performance performance = performanceService.getPerformance(schedule.getPerformanceId());
+        List<Long> seatIds = reservation.getSeats().stream()
+                .map(ReservationSeat::getSeatId)
+                .toList();
+        List<Seat> seats = seatRepository.findAllById(seatIds);
+
+        return MyReservationDetailResponse.of(reservation, schedule, performance, seats);
     }
 }

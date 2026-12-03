@@ -71,6 +71,24 @@ class ReservationPolicyTest {
         assertThat(policy.isWithinTicketLimit(2, 2)).isFalse();
     }
 
+    @Test
+    @DisplayName("공연 시작 1초 전까지 취소할 수 있다")
+    void cancellableUntilOneSecondBeforeStart() {
+        assertThat(policy.isCancellable(schedule(ScheduleStatus.OPEN, SHOW_START), SHOW_START.minusSeconds(1))).isTrue();
+    }
+
+    @Test
+    @DisplayName("공연 시작 정각부터는 취소할 수 없다")
+    void notCancellableAtStart() {
+        assertThat(policy.isCancellable(schedule(ScheduleStatus.OPEN, SHOW_START), SHOW_START)).isFalse();
+    }
+
+    @Test
+    @DisplayName("마감된 회차도 공연 시작 전이면 취소할 수 있다")
+    void cancellableWhenClosedBeforeStart() {
+        assertThat(policy.isCancellable(schedule(ScheduleStatus.CLOSED, SHOW_START), SHOW_START.minusSeconds(1))).isTrue();
+    }
+
     private Schedule schedule(ScheduleStatus status, LocalDateTime startAt) {
         Schedule schedule = mock(Schedule.class);
         given(schedule.getStatus()).willReturn(status);

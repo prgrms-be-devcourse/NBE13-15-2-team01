@@ -89,7 +89,7 @@ class ReservationRepositoryTest {
         reservationRepository.flush();
 
         Page<Reservation> page = reservationRepository.findByMemberIdAndStatus(
-                MEMBER_1, ReservationStatus.CONFIRMED, PageRequest.of(0, 10, LATEST_FIRST));
+                MEMBER_1, ReservationStatus.PENDING, PageRequest.of(0, 10, LATEST_FIRST));
 
         assertThat(page.getContent()).extracting(Reservation::getId)
                 .containsExactly(confirmed.getId());

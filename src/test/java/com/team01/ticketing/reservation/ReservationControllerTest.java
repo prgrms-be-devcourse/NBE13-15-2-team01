@@ -225,7 +225,7 @@ class ReservationControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(2))
                 .andExpect(jsonPath("$.content[0].reservationId").exists())
-                .andExpect(jsonPath("$.content[0].status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.content[0].status").value("PENDING"))
                 .andExpect(jsonPath("$.content[0].performanceTitle").value("테스트 공연"))
                 .andExpect(jsonPath("$.content[0].startAt").value("2026-12-08T14:00:00"))
                 .andExpect(jsonPath("$.content[0].seats[0].seatId").value(2))
@@ -256,10 +256,10 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$.content[0].status").value("CANCELED"))
                 .andExpect(jsonPath("$.content[0].seats[0].seatId").value(1));
 
-        myReservations("?status=CONFIRMED")
+        myReservations("?status=PENDING")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content.length()").value(1))
-                .andExpect(jsonPath("$.content[0].status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.content[0].status").value("PENDING"))
                 .andExpect(jsonPath("$.content[0].seats[0].seatId").value(2));
     }
 
@@ -301,7 +301,7 @@ class ReservationControllerTest {
 
         myReservationDetail(reservationId)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.status").value("PENDING"))
                 .andExpect(jsonPath("$.performanceTitle").value("테스트 공연"))
                 .andExpect(jsonPath("$.venueName").value("테스트 공연장"))
                 .andExpect(jsonPath("$.posterUrl").value("poster.jpg"))
@@ -413,7 +413,7 @@ class ReservationControllerTest {
         cancelMyReservation(others.getId())
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("RESERVATION_NOT_FOUND"));
-        assertThat(others.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
+        assertThat(others.getStatus()).isEqualTo(ReservationStatus.PENDING);
     }
 
     @Test

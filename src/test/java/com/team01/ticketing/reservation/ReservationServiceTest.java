@@ -184,7 +184,7 @@ class ReservationServiceTest {
 
         MyReservationResponse item = reservationService.getMyReservations(MEMBER, null, 0).content().get(0);
 
-        assertThat(item.status()).isEqualTo(ReservationStatus.CONFIRMED);
+        assertThat(item.status()).isEqualTo(ReservationStatus.PENDING);
         assertThat(item.reservedAt()).isEqualTo(NOW);
         assertThat(item.performanceId()).isEqualTo(PERFORMANCE);
         assertThat(item.performanceTitle()).isEqualTo(PERFORMANCE_TITLE);
@@ -250,7 +250,7 @@ class ReservationServiceTest {
 
         MyReservationDetailResponse response = reservationService.getMyReservationDetail(MEMBER, RESERVATION);
 
-        assertThat(response.status()).isEqualTo(ReservationStatus.CONFIRMED);
+        assertThat(response.status()).isEqualTo(ReservationStatus.PENDING);
         assertThat(response.performanceTitle()).isEqualTo(PERFORMANCE_TITLE);
         assertThat(response.venueName()).isEqualTo(VENUE_NAME);
         assertThat(response.posterUrl()).isEqualTo(POSTER_URL);
@@ -293,7 +293,7 @@ class ReservationServiceTest {
                 () -> reservationService.cancelMyReservation(MEMBER, RESERVATION));
 
         assertThat(e.getErrorCode()).isEqualTo(ErrorCode.CANCEL_NOT_ALLOWED);
-        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
+        assertThat(reservation.getStatus()).isEqualTo(ReservationStatus.PENDING);
     }
 
     @Test

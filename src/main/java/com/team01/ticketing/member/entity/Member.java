@@ -41,4 +41,8 @@ public class Member {
         this.name = name;
     }
 
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
+    }
+
 }

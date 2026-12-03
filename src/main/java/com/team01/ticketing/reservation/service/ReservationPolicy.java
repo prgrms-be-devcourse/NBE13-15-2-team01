@@ -49,6 +49,11 @@ public class ReservationPolicy {
         return reservedCount + requestCount <= MAX_SEATS_PER_SCHEDULE;
     }
 
+    // 공연 시작 전까지 취소 가능 (시작 정각부터 불가). 회차가 마감돼도 시작 전이면 취소 가능
+    public boolean isCancellable(Schedule schedule, LocalDateTime now) {
+        return now.isBefore(schedule.getStartAt());
+    }
+
     // 예매 오픈 시각: 회차 시작일 기준 7일 전 00:00
     private LocalDateTime bookingOpenAt(LocalDateTime startAt) {
         return startAt.toLocalDate().minusDays(BOOKING_OPEN_DAYS_BEFORE).atStartOfDay();

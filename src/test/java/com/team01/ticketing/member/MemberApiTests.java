@@ -1,8 +1,11 @@
 package com.team01.ticketing.member;
 
+import com.jayway.jsonpath.JsonPath;
 import com.team01.ticketing.global.security.JwtService;
+import com.team01.ticketing.global.security.RefreshTokenStore;
 import com.team01.ticketing.member.entity.Member;
 import com.team01.ticketing.member.repository.MemberRepository;
+import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,13 +17,16 @@ import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
+import java.util.Objects;
+
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -39,6 +45,9 @@ class MemberApiTests {
 
     @Autowired
     JwtService jwtService;
+
+    @Autowired
+    RefreshTokenStore refreshTokenStore;
 
     // 각 테스트에서 사용할 회원과 그 회원의 access 토큰
     Member member;
@@ -170,6 +179,105 @@ class MemberApiTests {
                 .andExpect(jsonPath("$.fieldErrors.name").exists());
     }
 
+    @Test
+    @DisplayName("현재 비밀번호가 맞으면 200, 새 비밀번호가 해시로 저장되고 이전 비밀번호는 더 이상 맞지 않는다")
+    void changePassword() throws Exception {
+        changePassword("""
+                {"currentPassword": "password1!", "newPassword": "newpass12!"}
+                """)
+                .andExpect(status().isOk());
+
+        Member updated = memberRepository.findById(member.getId()).orElseThrow();
+        assertThat(passwordEncoder.matches("newpass12!", updated.getPassword())).isTrue();
+        assertThat(passwordEncoder.matches("password1!", updated.getPassword())).isFalse();
+    }
+
+    @Test
+    @DisplayName("비밀번호를 바꾸면 새 access 토큰과 refresh 쿠키를 받고, 새 refresh 쿠키로 재발급할 수 있다")
+    void changePasswordIssuesNewTokens() throws Exception {
+        MvcResult result = changePassword("""
+                {"currentPassword": "password1!", "newPassword": "newpass12!"}
+                """)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(cookie().httpOnly("refreshToken", true))
+                .andReturn();
+
+        // 새 access 토큰으로 내 정보 조회
+        String newAccessToken = JsonPath.read(result.getResponse().getContentAsString(), "$.accessToken");
+        mvc.perform(get("/api/v1/members/me")
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + newAccessToken))
+                .andExpect(status().isOk());
+
+        // 새 refresh 쿠키로 재발급 (현재 기기는 로그인 유지)
+        Cookie newRefreshCookie = Objects.requireNonNull(result.getResponse().getCookie("refreshToken"));
+        mvc.perform(post("/api/v1/auth/token/refresh")
+                        .header(HttpHeaders.ORIGIN, "http://localhost:8080")
+                        .cookie(newRefreshCookie))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("비밀번호를 바꾸면 이전에 저장된 refresh 토큰(다른 기기)으로는 재발급할 수 없다")
+    void changePasswordInvalidatesOldRefreshToken() throws Exception {
+        refreshTokenStore.save(member.getId(), "old-refresh-token", Duration.ofDays(7));
+
+        changePassword("""
+                {"currentPassword": "password1!", "newPassword": "newpass12!"}
+                """)
+                .andExpect(status().isOk());
+
+        // 새 토큰으로 덮어써져서 교체 실패 (재발급 401과 같은 조건)
+        assertThat(refreshTokenStore.rotate(member.getId(), "old-refresh-token", "new", Duration.ofDays(7))).isFalse();
+    }
+
+    @Test
+    @DisplayName("현재 비밀번호가 틀리면 400 INVALID_CURRENT_PASSWORD, 비밀번호는 바뀌지 않는다")
+    void wrongCurrentPassword() throws Exception {
+        changePassword("""
+                {"currentPassword": "wrongpass1!", "newPassword": "newpass12!"}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_CURRENT_PASSWORD"));
+
+        Member notChanged = memberRepository.findById(member.getId()).orElseThrow();
+        assertThat(passwordEncoder.matches("password1!", notChanged.getPassword())).isTrue();
+    }
+
+    @Test
+    @DisplayName("새 비밀번호가 규칙에 맞지 않으면 400 VALIDATION_ERROR, 새 비밀번호 입력 오류를 알려준다")
+    void invalidNewPassword() throws Exception {
+        changePassword("""
+                {"currentPassword": "password1!", "newPassword": "short"}
+                """)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("VALIDATION_ERROR"))
+                .andExpect(jsonPath("$.fieldErrors.newPassword").exists());
+    }
+
+    @Test
+    @DisplayName("토큰 없이 비밀번호를 변경하면 401 UNAUTHORIZED")
+    void changePasswordWithoutToken() throws Exception {
+        mvc.perform(put("/api/v1/members/me/password")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentPassword": "password1!", "newPassword": "newpass12!"}
+                                """))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
+    @Test
+    @DisplayName("현재 비밀번호가 72바이트를 넘으면 500이 아니라 400 INVALID_CURRENT_PASSWORD")
+    void tooLongCurrentPassword() throws Exception {
+        // 한글은 1글자가 3바이트 : 30자 = 90바이트 (64자 제한은 통과)
+        changePassword("""
+                {"currentPassword": "%s", "newPassword": "newpass12!"}
+                """.formatted("가".repeat(30)))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_CURRENT_PASSWORD"));
+    }
+
     // 회원가입 요청 (토큰 없이 공개 API 호출)
     private ResultActions signup(String json) throws Exception {
         return mvc.perform(post("/api/v1/members")
@@ -180,6 +288,14 @@ class MemberApiTests {
     // 로그인한 회원(토큰)으로 내 정보 수정 요청
     private ResultActions updateMe(String json) throws Exception {
         return mvc.perform(put("/api/v1/members/me")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json));
+    }
+
+    // 로그인한 회원(토큰)으로 비밀번호 변경 요청
+    private ResultActions changePassword(String json) throws Exception {
+        return mvc.perform(put("/api/v1/members/me/password")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json));

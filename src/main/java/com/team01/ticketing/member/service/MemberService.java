@@ -2,9 +2,7 @@ package com.team01.ticketing.member.service;
 
 import com.team01.ticketing.error.BusinessException;
 import com.team01.ticketing.error.ErrorCode;
-import com.team01.ticketing.member.dto.MemberResponse;
-import com.team01.ticketing.member.dto.MemberUpdateRequest;
-import com.team01.ticketing.member.dto.SignupRequest;
+import com.team01.ticketing.member.dto.*;
 import com.team01.ticketing.member.entity.Member;
 import com.team01.ticketing.member.repository.MemberRepository;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +11,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+
 // 회원 자원(가입, 조회, 수정)을 담당.
 @Service
 @RequiredArgsConstructor
@@ -20,11 +20,12 @@ public class MemberService {
 
     private final MemberRepository memberRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AuthService authService;
 
     @Transactional
     public MemberResponse signup(SignupRequest request) {
         // 1. 이미 가입된 이메일이면 409 에러
-        if(memberRepository.existsByEmail(request.email())) {
+        if (memberRepository.existsByEmail(request.email())) {
             throw new BusinessException(ErrorCode.EMAIL_DUPLICATED);
         }
         // 2. 평문 비밀번호를 해시로 바꾼 뒤 USER 권한의 새 회원 생성
@@ -54,5 +55,17 @@ public class MemberService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
         member.changeName(request.name());
         return MemberResponse.from(member);
+    }
+
+    @Transactional
+    public IssuedTokens changePassword(Long memberId, PasswordChangeRequest request) {
+        Member member = memberRepository.findById(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
+        if (request.currentPassword().getBytes(StandardCharsets.UTF_8).length > 72
+                || !passwordEncoder.matches(request.currentPassword(), member.getPassword())) {
+            throw new BusinessException(ErrorCode.INVALID_CURRENT_PASSWORD);
+        }
+        member.changePassword(passwordEncoder.encode(request.newPassword()));
+        return authService.issueAfterPasswordChange(member);
     }
 }

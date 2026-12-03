@@ -91,7 +91,15 @@ public class AuthService {
         }
     }
 
-    // 회원의 access, refresh 토큰을 함께 발급 (로그인, 재발급에서 사용)
+    // 비밀번호 변경 후 현재 기기에 새 토큰 발급 (비밀번호 확인은 MemberService에서 끝난 상태)
+    // 회원당 refresh 토큰을 하나만 저장하므로, 새 토큰으로 덮어쓰면 다른 기기의 토큰은 재발급 불가
+    public IssuedTokens issueAfterPasswordChange(Member member) {
+        IssuedTokens tokens = issueTokens(member);
+        refreshTokenStore.save(member.getId(), tokens.refreshToken(), refreshTtl());
+        return tokens;
+    }
+
+    // 회원의 access, refresh 토큰을 함께 발급 (로그인, 재발급, 비밀번호 변경에서 사용)
     private IssuedTokens issueTokens(Member member) {
         return new IssuedTokens(
                 jwtService.createAccess(member.getId(), member.getRole()),

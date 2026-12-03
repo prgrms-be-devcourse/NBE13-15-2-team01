@@ -30,7 +30,7 @@ public class ReservationSeat {
     @Column(name = "seat_id", nullable = false)
     private Long seatId;
 
-    // 활성 상태면 seat_id와 같은 값, 취소되면 NULL → schema.sql의 UNIQUE로 중복 예매 차단
+    // 활성 상태면 seat_id와 같은 값, 취소되면 NULL. schema.sql의 UNIQUE로 중복 예매를 막음
     @Column(name = "active_seat_id")
     private Long activeSeatId;
 

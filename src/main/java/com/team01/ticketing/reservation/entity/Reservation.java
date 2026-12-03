@@ -1,5 +1,6 @@
 package com.team01.ticketing.reservation.entity;
 
+import com.team01.ticketing.reservation.service.ReservationPolicy;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -50,7 +51,7 @@ public class Reservation {
         reservation.status = ReservationStatus.PENDING;
         reservation.reservedAt = now;
 
-        // 좌석 ID 오름차순으로 저장 → 여러 좌석 동시 예매 시 데드락 위험 줄임
+        // 좌석 ID 오름차순으로 저장 (여러 좌석 동시 예매 시 데드락 위험을 줄임)
         seatIds.stream()
                 .sorted()
                 .forEach(seatId -> reservation.seats.add(ReservationSeat.create(reservation, seatId)));
@@ -75,5 +76,13 @@ public class Reservation {
         status = ReservationStatus.CANCELED;
         canceledAt = now;
         seats.forEach(seat -> seat.cancel(now));
+    }
+
+    // 결제 대기 중이면 결제 마감 시각, 아니면 null
+    public LocalDateTime getExpiresAt() {
+        if (status == ReservationStatus.PENDING) {
+            return ReservationPolicy.paymentDeadline(reservedAt);
+        }
+        return null;
     }
 }

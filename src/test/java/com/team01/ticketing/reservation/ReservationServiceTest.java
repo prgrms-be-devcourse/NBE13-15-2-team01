@@ -50,7 +50,7 @@ import static org.mockito.Mockito.never;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ReservationServiceTest {
 
-    // 기준 시각 12/1 12:00, 공연 12/8 19:00 → 예매 오픈(12/1 00:00) 지남 + 시작 전 = 예매 가능
+    // 기준 시각 12/1 12:00, 공연 12/8 19:00: 예매 오픈(12/1 00:00) 이후이고 시작 전이라 예매 가능
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 12, 0);
     private static final LocalDateTime SHOW_START = LocalDateTime.of(2026, 12, 8, 19, 0);
     private static final Long MEMBER = 1L;
@@ -78,7 +78,7 @@ class ReservationServiceTest {
 
     @BeforeEach
     void setUp() {
-        // 정책은 가짜가 아니라 고정 시계를 넣은 진짜 객체 → 실제 시각 규칙 그대로 적용
+        // 정책은 가짜가 아니라 고정 시계를 넣은 진짜 객체 (실제 시각 규칙 그대로 적용)
         reservationService = new ReservationService(
                 reservationRepository, reservationSeatRepository, scheduleService, seatRepository,
                 new ReservationPolicy(TestClocks.fixedAt(NOW)), performanceService);
@@ -88,7 +88,7 @@ class ReservationServiceTest {
     @DisplayName("열린 회차의 좌석을 예매하면 결제 대기 상태로 저장되고 좌석과 총액을 돌려준다")
     void reserveSuccess() {
         givenSchedule(ScheduleStatus.OPEN);
-        givenSeats(rSeat(2L), vipSeat(1L)); // 조회 결과를 일부러 역순으로 → 응답 정렬 확인
+        givenSeats(rSeat(2L), vipSeat(1L)); // 조회 결과를 일부러 역순으로 둬서 응답 정렬 확인
         given(reservationRepository.saveAndFlush(any(Reservation.class))).willAnswer(inv -> inv.getArgument(0));
 
         ReservationResponse response = reserve(2L, 1L);
@@ -246,7 +246,7 @@ class ReservationServiceTest {
     @DisplayName("내 예매 상세는 공연명, 공연장, 포스터, 일시, 좌석, 총액, 예매 상태를 담아 돌려준다")
     void myReservationDetail() {
         givenMyReservation(Reservation.create(MEMBER, SCHEDULE, List.of(2L, 1L), NOW),
-                rSeat(2L), vipSeat(1L)); // 좌석 조회 결과를 일부러 역순으로 → 응답 정렬 확인
+                rSeat(2L), vipSeat(1L)); // 좌석 조회 결과를 일부러 역순으로 둬서 응답 정렬 확인
 
         MyReservationDetailResponse response = reservationService.getMyReservationDetail(MEMBER, RESERVATION);
 
@@ -307,6 +307,28 @@ class ReservationServiceTest {
                 () -> reservationService.cancelMyReservation(MEMBER, RESERVATION));
 
         assertThat(e.getErrorCode()).isEqualTo(ErrorCode.RESERVATION_ALREADY_CANCELED);
+    }
+
+    @Test
+    @DisplayName("결제 대기 중인 예매 상세는 결제 마감 시각(예매 후 15분)을 돌려준다")
+    void pendingDetailHasPaymentDeadline() {
+        givenMyReservation(Reservation.create(MEMBER, SCHEDULE, List.of(1L), NOW), vipSeat(1L));
+
+        MyReservationDetailResponse response = reservationService.getMyReservationDetail(MEMBER, RESERVATION);
+
+        assertThat(response.expiresAt()).isEqualTo(NOW.plusMinutes(15));
+    }
+
+    @Test
+    @DisplayName("결제가 끝난 예매 상세에는 결제 마감 시각이 없다")
+    void confirmedDetailHasNoPaymentDeadline() {
+        Reservation reservation = Reservation.create(MEMBER, SCHEDULE, List.of(1L), NOW);
+        reservation.confirm();
+        givenMyReservation(reservation, vipSeat(1L));
+
+        MyReservationDetailResponse response = reservationService.getMyReservationDetail(MEMBER, RESERVATION);
+
+        assertThat(response.expiresAt()).isNull();
     }
 
     // 예매 생성은 회차 상태를 보므로 상태를 더해서 깔아 둠

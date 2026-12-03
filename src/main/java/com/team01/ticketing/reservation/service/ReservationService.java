@@ -91,7 +91,7 @@ public class ReservationService {
     // 내 예매 취소 (공연 시작 전까지)
     @Transactional
     public MyReservationDetailResponse cancelMyReservation(Long memberId, Long reservationId) {
-        Reservation reservation = findMyReservation(memberId, reservationId);
+        Reservation reservation = findMyReservationForUpdate(memberId, reservationId);
         Schedule schedule = scheduleService.getSchedule(reservation.getScheduleId());
         LocalDateTime now = reservationPolicy.now();
         validateCancellable(schedule, now);
@@ -199,6 +199,12 @@ public class ReservationService {
     // 번호로 내 예매 한 건 조회 (없거나 남의 예매 번호면 404)
     private Reservation findMyReservation(Long memberId, Long reservationId) {
         return reservationRepository.findByMemberIdAndId(memberId, reservationId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.RESERVATION_NOT_FOUND));
+    }
+
+    // 번호로 내 예매 한 건을 잠가서 조회 (없거나 남의 예매 번호면 404)
+    private Reservation findMyReservationForUpdate(Long memberId, Long reservationId) {
+        return reservationRepository.findByMemberIdAndIdForUpdate(memberId, reservationId)
                 .orElseThrow(() -> new BusinessException(ErrorCode.RESERVATION_NOT_FOUND));
     }
 

@@ -23,6 +23,11 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
     Optional<Reservation> findByMemberIdAndId(Long memberId, Long id);
 
+    // 내 예매 한 건 잠금 조회 (결제와 취소가 같은 예매를 동시에 바꾸지 않도록)
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select r from Reservation r where r.memberId = :memberId and r.id = :id")
+    Optional<Reservation> findByMemberIdAndIdForUpdate(@Param("memberId") Long memberId, @Param("id") Long id);
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select r from Reservation r where r.id = :id")
     Optional<Reservation> findByIdForUpdate(@Param("id") Long id);

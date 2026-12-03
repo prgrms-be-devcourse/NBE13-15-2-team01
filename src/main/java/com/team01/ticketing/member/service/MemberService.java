@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 // 회원 자원(가입, 조회, 수정)을 담당.
@@ -24,7 +25,7 @@ public class MemberService {
     @Transactional
     public MemberResponse signup(SignupRequest request) {
         // 1. 이미 가입된 이메일이면 409 에러
-        if(memberRepository.existsByEmail(request.email())) {
+        if (memberRepository.existsByEmail(request.email())) {
             throw new BusinessException(ErrorCode.EMAIL_DUPLICATED);
         }
         // 2. 평문 비밀번호를 해시로 바꾼 뒤 USER 권한의 새 회원 생성
@@ -54,5 +55,12 @@ public class MemberService {
                 .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
         member.changeName(request.name());
         return MemberResponse.from(member);
+    }
+
+    // 회원 행을 잠가 같은 회원의 요청을 순서대로 처리 (부른 쪽 트랜잭션이 끝날 때 풀림)
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockMember(Long memberId) {
+        memberRepository.findByIdForUpdate(memberId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.MEMBER_NOT_FOUND));
     }
 }

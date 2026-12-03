@@ -2,6 +2,7 @@ package com.team01.ticketing.reservation.service;
 
 import com.team01.ticketing.error.BusinessException;
 import com.team01.ticketing.error.ErrorCode;
+import com.team01.ticketing.member.service.MemberService;
 import com.team01.ticketing.performance.Performance;
 import com.team01.ticketing.performance.PerformanceService;
 import com.team01.ticketing.reservation.dto.*;
@@ -50,6 +51,7 @@ public class ReservationService {
     private final SeatRepository seatRepository;
     private final ReservationPolicy reservationPolicy;
     private final PerformanceService performanceService;
+    private final MemberService memberService;
 
     @Transactional
     public ReservationResponse reserve(Long memberId, ReservationCreateRequest request) {
@@ -58,6 +60,8 @@ public class ReservationService {
         List<Long> seatIds = request.seatIds();
 
         validateNoDuplicateSeats(seatIds);
+        // 트랜잭션의 첫 조회여야 앞 요청이 저장한 좌석까지 세어짐
+        memberService.lockMember(memberId);
         validateBookable(scheduleId, now);
         List<Seat> seats = findSeatsOfSchedule(scheduleId, seatIds);
         validateTicketLimit(memberId, scheduleId, seatIds.size());

@@ -3,6 +3,7 @@ package com.team01.ticketing.reservation;
 import com.team01.ticketing.global.security.JwtService;
 import com.team01.ticketing.member.entity.Role;
 import com.team01.ticketing.reservation.entity.Reservation;
+import com.team01.ticketing.reservation.entity.ReservationStatus;
 import com.team01.ticketing.reservation.repository.ReservationRepository;
 import com.team01.ticketing.support.TestClocks;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,8 +27,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -70,7 +70,7 @@ class ReservationControllerTest {
 
     @Test
     @DisplayName("예매에 성공하면 201과 좌석 ID 순 예매 정보를 돌려주고, 토큰의 회원으로 저장된다")
-    void reserve() throws Exception {
+    void reserveSuccess() throws Exception {
         reserve("""
                 {"scheduleId": 1, "seatIds": [2, 1]}
                 """)
@@ -212,7 +212,7 @@ class ReservationControllerTest {
 
     @Test
     @DisplayName("내 예매 목록을 최신순으로 공연명, 일시, 좌석, 총액과 페이지 정보를 담아 돌려준다")
-    void myReservations() throws Exception {
+    void myReservationsContent() throws Exception {
         reserve("""
                 {"scheduleId": 1, "seatIds": [1]}
                 """).andExpect(status().isCreated());
@@ -293,7 +293,7 @@ class ReservationControllerTest {
 
     @Test
     @DisplayName("내 예매 상세를 공연명, 공연장, 포스터, 일시, 좌석, 총액과 함께 돌려준다")
-    void myReservationDetail() throws Exception {
+    void myReservationDetailContent() throws Exception {
         reserve("""
                 {"scheduleId": 1, "seatIds": [2, 1]}
                 """).andExpect(status().isCreated());
@@ -363,6 +363,67 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
     }
 
+    @Test
+    @DisplayName("공연 시작 전이면 내 예매를 취소하고 취소 상태와 취소 일시를 돌려준다")
+    void cancelBeforeStart() throws Exception {
+        reserve("""
+                {"scheduleId": 1, "seatIds": [1]}
+                """).andExpect(status().isCreated());
+        Long reservationId = reservationRepository.findAll().get(0).getId();
+
+        cancelMyReservation(reservationId)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELED"))
+                .andExpect(jsonPath("$.canceledAt").value("2026-12-01T12:00:00"));
+    }
+
+    @Test
+    @DisplayName("취소한 예매의 좌석은 다시 예매할 수 있다")
+    void canceledSeatReservableAgain() throws Exception {
+        reserve("""
+                {"scheduleId": 1, "seatIds": [1]}
+                """).andExpect(status().isCreated());
+        cancelMyReservation(reservationRepository.findAll().get(0).getId()).andExpect(status().isOk());
+
+        reserve("""
+                {"scheduleId": 1, "seatIds": [1]}
+                """).andExpect(status().isCreated());
+    }
+
+    @Test
+    @DisplayName("이미 취소한 예매를 다시 취소하면 409 RESERVATION_ALREADY_CANCELED")
+    void cancelAlreadyCanceled() throws Exception {
+        reserve("""
+                {"scheduleId": 1, "seatIds": [1]}
+                """).andExpect(status().isCreated());
+        Long reservationId = reservationRepository.findAll().get(0).getId();
+        cancelMyReservation(reservationId).andExpect(status().isOk());
+
+        cancelMyReservation(reservationId)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RESERVATION_ALREADY_CANCELED"));
+    }
+
+    @Test
+    @DisplayName("다른 회원의 예매는 취소되지 않고 없는 예매와 똑같이 404 RESERVATION_NOT_FOUND")
+    void cancelOthersReservation() throws Exception {
+        Reservation others = reservationRepository.saveAndFlush(
+                Reservation.create(OTHER_MEMBER_ID, 1L, List.of(1L), NOW));
+
+        cancelMyReservation(others.getId())
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("RESERVATION_NOT_FOUND"));
+        assertThat(others.getStatus()).isEqualTo(ReservationStatus.CONFIRMED);
+    }
+
+    @Test
+    @DisplayName("토큰 없이 내 예매를 취소하면 401 UNAUTHORIZED")
+    void cancelMyReservationUnauthenticated() throws Exception {
+        mvc.perform(patch("/api/v1/reservations/me/1/cancel"))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+    }
+
     // 로그인한 회원(토큰)으로 예매 요청
     private ResultActions reserve(String json) throws Exception {
         return mvc.perform(post("/api/v1/reservations")
@@ -380,6 +441,12 @@ class ReservationControllerTest {
     // 로그인한 회원(토큰)으로 내 예매 상세 조회
     private ResultActions myReservationDetail(Long reservationId) throws Exception {
         return mvc.perform(get("/api/v1/reservations/me/" + reservationId)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken));
+    }
+
+    // 로그인 한 회원(토큰)으로 내 예매 취소
+    private ResultActions cancelMyReservation(Long reservationId) throws Exception {
+        return mvc.perform(patch("/api/v1/reservations/me/" + reservationId + "/cancel")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken));
     }
 }

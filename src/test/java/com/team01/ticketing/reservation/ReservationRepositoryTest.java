@@ -83,7 +83,7 @@ class ReservationRepositoryTest {
     @DisplayName("상태를 지정하면 그 상태의 예매만 조회된다")
     void findMyReservationsByStatus() {
         Reservation canceled = save(MEMBER_1, SEAT_A1, NOW.minusHours(2));
-        Reservation confirmed = save(MEMBER_1, SEAT_A2, NOW.minusHours(1));
+        Reservation pending = save(MEMBER_1, SEAT_A2, NOW.minusHours(1));
 
         canceled.cancel(NOW);
         reservationRepository.flush();
@@ -92,7 +92,7 @@ class ReservationRepositoryTest {
                 MEMBER_1, ReservationStatus.PENDING, PageRequest.of(0, 10, LATEST_FIRST));
 
         assertThat(page.getContent()).extracting(Reservation::getId)
-                .containsExactly(confirmed.getId());
+                .containsExactly(pending.getId());
     }
 
     @Test

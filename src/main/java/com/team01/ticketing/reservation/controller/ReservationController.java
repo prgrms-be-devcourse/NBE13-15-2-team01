@@ -50,7 +50,7 @@ public class ReservationController {
     }
 
     @PatchMapping("/me/{reservationId}/cancel")
-    @Operation(summary = "내 예매 취소", description = "공연 시작 전까지 내 예매를 취소하고, 최소된 예매 상세를 돌려줍니다. "
+    @Operation(summary = "내 예매 취소", description = "공연 시작 전까지 내 예매를 취소하고, 취소된 예매 상세를 돌려줍니다. "
             + "공연이 시작했거나 이미 취소한 예매면 409, 없거나 다른 회원의 예매면 404를 돌려줍니다.")
     public MyReservationDetailResponse cancelMyReservation(@AuthenticationPrincipal Long memberId,
                                                            @PathVariable Long reservationId){

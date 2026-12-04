@@ -52,7 +52,6 @@ public class MemberController {
         return memberService.updateMe(memberId, request);
     }
 
-    // SecurityConfig의 "/api/v1/members/me" 규칙은 이 경로를 포함하지 않으므로, 여기서 토큰 확인 필수.
     @PutMapping("/me/password")
     @Operation(summary = "비밀번호 변경")
     public ResponseEntity<AccessTokenResponse> changePassword(

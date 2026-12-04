@@ -5,8 +5,8 @@ import com.team01.ticketing.error.ErrorCode;
 import com.team01.ticketing.reservation.dto.ReservationCreateRequest;
 import com.team01.ticketing.reservation.repository.ReservationSeatRepository;
 import com.team01.ticketing.reservation.service.ReservationService;
+import com.team01.ticketing.support.ConcurrentRunner;
 import com.team01.ticketing.support.TestClocks;
-import org.apache.catalina.Executor;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -18,13 +18,7 @@ import org.springframework.test.context.jdbc.Sql;
 
 import java.time.Clock;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
 
@@ -91,28 +85,8 @@ class ReservationConcurrencyTest {
 
     // 요청들을 한 번에 출발시켜 동시에 예매하고, 실패한 요청의 예외를 모아 돌려줌
     private List<Exception> reserveAtOnce(List<Attempt> attempts) throws InterruptedException {
-        ExecutorService executor = Executors.newFixedThreadPool(attempts.size());
-        CountDownLatch start = new CountDownLatch(1);
-        CountDownLatch done = new CountDownLatch(attempts.size());
-        List<Exception> failures = Collections.synchronizedList(new ArrayList<>());
-
-        for (Attempt attempt : attempts) {
-            executor.submit(() -> {
-                try {
-                    start.await();
-                    reservationService.reserve(attempt.memberId(),
-                            new ReservationCreateRequest(SCHEDULE, attempt.seatIds()));
-                } catch (Exception e) {
-                    failures.add(e);
-                } finally {
-                    done.countDown();
-                }
-            });
-        }
-        start.countDown();
-        assertThat(done.await(10, TimeUnit.SECONDS)).isTrue();
-        executor.shutdown();
-        return failures;
+        return ConcurrentRunner.runAtOnce(attempts, attempt ->
+                reservationService.reserve(attempt.memberId(), new ReservationCreateRequest(SCHEDULE, attempt.seatIds())));
     }
 
     private void assertErrorCode(Exception e, ErrorCode expected) {

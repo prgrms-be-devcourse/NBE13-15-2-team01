@@ -135,8 +135,14 @@
     <form class="dialog-body login-form" id="performance-form" method="post" action="/api/v1/performances">
       <label for="performance-title">공연명 (필수)</label>
       <input id="performance-title" name="title" maxlength="200" required autofocus>
-      <label for="performance-genre">장르</label>
-      <input id="performance-genre" name="genre" maxlength="50">
+      <label for="performance-genre">장르 (필수)</label>
+      <select id="performance-genre" name="genre" required>
+        <option value="" disabled selected>장르를 선택해 주세요</option>
+        <option value="뮤지컬">뮤지컬</option>
+        <option value="오페라">오페라</option>
+        <option value="연극">연극</option>
+        <option value="콘서트">콘서트</option>
+      </select>
       <label for="performance-venue">공연장</label>
       <input id="performance-venue" name="venueName" maxlength="200">
       <div class="performance-dates">
@@ -211,7 +217,30 @@
             <option value="CLOSED">마감</option>
             <option value="OPEN">열림</option>
           </select>
-          <p class="field-help">회차를 등록해도 좌석은 자동으로 추가되지 않습니다.</p>
+          <fieldset class="schedule-seat-layout">
+            <legend>좌석 배치</legend>
+            <div class="schedule-seat-fields">
+              <div>
+                <label for="schedule-seat-rows">행 수 (최대 26)</label>
+                <input id="schedule-seat-rows" name="rows" type="number" min="1" max="26" value="5" required>
+              </div>
+              <div>
+                <label for="schedule-seats-per-row">행당 좌석 수 (최대 30)</label>
+                <input id="schedule-seats-per-row" name="seatsPerRow" type="number" min="1" max="30" value="10" required>
+              </div>
+              <div>
+                <label for="schedule-seat-grade">좌석 등급</label>
+                <input id="schedule-seat-grade" name="grade" type="text" maxlength="20" value="일반" required>
+              </div>
+              <div>
+                <label for="schedule-seat-price">좌석당 가격 (원)</label>
+                <input id="schedule-seat-price" name="price" type="number" min="0" max="2147483647" required>
+              </div>
+            </div>
+            <p id="schedule-seat-preview-summary" class="field-help" role="status"></p>
+            <div id="schedule-seat-preview" class="seat-grid schedule-seat-preview" role="region"
+                 aria-label="생성할 좌석 미리보기" tabindex="0" hidden></div>
+          </fieldset>
           <p class="login-error" id="schedule-form-error" role="alert"></p>
           <div class="delete-actions">
             <button class="button" id="cancel-schedule-form" type="button">취소</button>
@@ -223,6 +252,7 @@
       </section>
       <section id="seat-section" class="detail-section" aria-labelledby="seat-heading" hidden>
         <h3 id="seat-heading">좌석 현황</h3>
+        <p id="reservation-feedback" class="auth-notice" role="status"></p>
         <div id="seats"></div>
       </section>
     </div>

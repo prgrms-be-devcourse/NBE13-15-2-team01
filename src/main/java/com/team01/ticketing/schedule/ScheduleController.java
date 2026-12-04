@@ -31,9 +31,9 @@ public class ScheduleController {
 
     @PostMapping("/api/v1/performances/{performanceId}/schedules")
     @ResponseStatus(HttpStatus.CREATED)
-    @Operation(summary = "공연 회차 등록")
+    @Operation(summary = "공연 회차 등록", description = "좌석 배치를 함께 보내면 A1부터 행별로 좌석을 생성합니다.")
     public Schedule createSchedule(@PathVariable @Positive Long performanceId,
-                                   @Valid @RequestBody Schedule schedule) {
-        return scheduleService.createSchedule(performanceId, schedule);
+                                   @Valid @RequestBody ScheduleCreateRequest request) {
+        return scheduleService.createSchedule(performanceId, request);
     }
 }

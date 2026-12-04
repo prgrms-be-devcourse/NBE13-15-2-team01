@@ -37,6 +37,12 @@ public class Schedule {
     protected Schedule() {
     }
 
+    Schedule(Long performanceId, LocalDateTime startAt, ScheduleStatus status) {
+        this.performanceId = performanceId;
+        this.startAt = startAt;
+        this.status = status;
+    }
+
     public Long getId() {
         return id;
     }
@@ -45,16 +51,8 @@ public class Schedule {
         return performanceId;
     }
 
-    void setPerformanceId(Long performanceId) {
-        this.performanceId = performanceId;
-    }
-
     public LocalDateTime getStartAt() {
         return startAt;
-    }
-
-    void setStartAt(LocalDateTime startAt) {
-        this.startAt = startAt;
     }
 
     public ScheduleStatus getStatus() {

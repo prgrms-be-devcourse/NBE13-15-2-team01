@@ -3,7 +3,9 @@ package com.team01.ticketing.schedule;
 import com.team01.ticketing.error.BusinessException;
 import com.team01.ticketing.error.ErrorCode;
 import com.team01.ticketing.performance.PerformanceRepository;
-
+import com.team01.ticketing.seat.Seat;
+import com.team01.ticketing.seat.SeatRepository;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.stereotype.Service;
@@ -14,10 +16,13 @@ public class ScheduleService {
 
     private final PerformanceRepository performanceRepository;
     private final ScheduleRepository scheduleRepository;
+    private final SeatRepository seatRepository;
 
-    public ScheduleService(PerformanceRepository performanceRepository, ScheduleRepository scheduleRepository) {
+    public ScheduleService(PerformanceRepository performanceRepository, ScheduleRepository scheduleRepository,
+                           SeatRepository seatRepository) {
         this.performanceRepository = performanceRepository;
         this.scheduleRepository = scheduleRepository;
+        this.seatRepository = seatRepository;
     }
 
     @Transactional(readOnly = true)
@@ -36,11 +41,26 @@ public class ScheduleService {
     }
 
     @Transactional
-    public Schedule createSchedule(Long performanceId, Schedule schedule) {
+    public Schedule createSchedule(Long performanceId, ScheduleCreateRequest request) {
         requirePerformance(performanceId);
-        schedule.setPerformanceId(performanceId);
-        schedule.setStartAt(schedule.getStartAt().withNano(0));
-        return scheduleRepository.save(schedule);
+        Schedule schedule = scheduleRepository.save(
+                new Schedule(performanceId, request.startAt().withNano(0), request.status()));
+        if (request.seatLayout() != null) {
+            createSeats(schedule.getId(), request.seatLayout());
+        }
+        return schedule;
+    }
+
+    private void createSeats(Long scheduleId, ScheduleCreateRequest.SeatLayout layout) {
+        List<Seat> seats = new ArrayList<>(layout.rows() * layout.seatsPerRow());
+        String grade = layout.grade().strip();
+        for (int row = 0; row < layout.rows(); row++) {
+            String rowName = String.valueOf((char) ('A' + row));
+            for (int number = 1; number <= layout.seatsPerRow(); number++) {
+                seats.add(new Seat(scheduleId, rowName + number, grade, layout.price()));
+            }
+        }
+        seatRepository.saveAll(seats);
     }
 
     private void requirePerformance(Long performanceId) {

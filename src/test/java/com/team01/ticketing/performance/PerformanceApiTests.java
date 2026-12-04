@@ -10,6 +10,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
+import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -131,6 +132,37 @@ class PerformanceApiTests {
     void anonymousUsersCannotRegisterPerformancesOrSchedules() throws Exception {
         mvc.perform(post("/api/v1/performances")).andExpect(status().isUnauthorized());
         mvc.perform(post("/api/v1/performances/101/schedules")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void registersSeatLayoutAndExposesGeneratedSeatsThroughAvailabilityApi() throws Exception {
+        mvc.perform(post("/api/v1/performances/102/schedules").contentType("application/json").content("""
+                {"startAt":"2026-12-12T19:00:00","status":"CLOSED",
+                 "seatLayout":{"rows":2,"seatsPerRow":3,"grade":" VIP ","price":50000}}
+                """)).andExpect(status().isCreated());
+
+        Long scheduleId = jdbc.queryForObject(
+                "SELECT id FROM schedule WHERE performance_id = 102", Long.class);
+        mvc.perform(get("/api/v1/schedules/{scheduleId}/seats", scheduleId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(6))
+                .andExpect(jsonPath("$[0].id").isNumber())
+                .andExpect(jsonPath("$[*].seatName").value(contains("A1", "A2", "A3", "B1", "B2", "B3")))
+                .andExpect(jsonPath("$[0].grade").value("VIP"))
+                .andExpect(jsonPath("$[0].price").value(50000))
+                .andExpect(jsonPath("$[0].available").value(false));
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void rejectsInvalidSeatLayoutWithoutCreatingSchedule() throws Exception {
+        mvc.perform(post("/api/v1/performances/102/schedules").contentType("application/json").content("""
+                {"startAt":"2026-12-12T19:00:00","status":"OPEN",
+                 "seatLayout":{"rows":27,"seatsPerRow":0,"grade":"  ","price":-1}}
+                """)).andExpect(status().isBadRequest());
+        mvc.perform(get("/api/v1/performances/102/schedules"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$").isEmpty());
     }
 
     @Test

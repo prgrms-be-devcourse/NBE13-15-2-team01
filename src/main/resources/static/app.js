@@ -1,5 +1,5 @@
-import { requestApi } from './api.js';
-import { isAdmin, isLoggedIn } from './auth.js';
+import { accessToken, requestApi } from './api.js';
+import { isAdmin, isLoggedIn, openLoginDialog } from './auth.js';
 
 const preview = new URLSearchParams(location.search).get('preview') === '1';
 const byId = (id) => document.getElementById(id);
@@ -14,6 +14,7 @@ const scheduleSection = byId('schedule-section');
 const schedules = byId('schedules');
 const seatSection = byId('seat-section');
 const seats = byId('seats');
+const reservationFeedback = byId('reservation-feedback');
 const closeDetail = byId('close-detail');
 const adminActions = byId('performance-admin');
 const openDelete = byId('open-delete-performance');
@@ -25,6 +26,12 @@ const submitDelete = byId('submit-delete-performance');
 const openScheduleForm = byId('open-schedule-form');
 const scheduleForm = byId('schedule-form');
 const scheduleDate = byId('schedule-start-at');
+const scheduleSeatRows = byId('schedule-seat-rows');
+const scheduleSeatsPerRow = byId('schedule-seats-per-row');
+const scheduleSeatGrade = byId('schedule-seat-grade');
+const scheduleSeatPrice = byId('schedule-seat-price');
+const scheduleSeatPreview = byId('schedule-seat-preview');
+const scheduleSeatPreviewSummary = byId('schedule-seat-preview-summary');
 const scheduleError = byId('schedule-form-error');
 const scheduleFeedback = byId('schedule-feedback');
 const cancelSchedule = byId('cancel-schedule-form');
@@ -465,7 +472,7 @@ async function openPerformance(performance) {
   }
 }
 
-async function loadSchedules(performanceId, detailSignal) {
+async function loadSchedules(performanceId, detailSignal, selectedScheduleId) {
   scheduleRequest?.abort();
   scheduleRequest = new AbortController();
   const signal = AbortSignal.any([detailSignal, scheduleRequest.signal]);
@@ -485,7 +492,7 @@ async function loadSchedules(performanceId, detailSignal) {
         for (const control of options.children) control.setAttribute('aria-pressed', String(control === option));
         loadSeats(schedule);
       });
-      option.setAttribute('aria-pressed', 'false');
+      option.setAttribute('aria-pressed', String(schedule.id === selectedScheduleId));
       option.append(element('small', '', schedule.status === 'OPEN' ? '좌석 조회 가능' : '마감'));
       options.append(option);
     }
@@ -493,14 +500,14 @@ async function loadSchedules(performanceId, detailSignal) {
   } catch (error) {
     if (signal.aborted) return;
     showStatus(schedules, error.message || '회차를 불러올 수 없습니다.', [
-      button('button', '다시 시도', () => loadSchedules(performanceId, detailSignal)),
+      button('button', '다시 시도', () => loadSchedules(performanceId, detailSignal, selectedScheduleId)),
     ]);
   }
 }
 
-function renderSeats(list, schedule) {
+function renderSeats(list, schedule, { selectedIds = [], message = '' } = {}) {
   if (!list.length) {
-    showStatus(seats, '등록된 좌석이 없습니다.');
+    showStatus(seats, message || '등록된 좌석이 없습니다.');
     return;
   }
   const availableCount = list.filter((seat) => seat.available).length;
@@ -511,17 +518,60 @@ function renderSeats(list, schedule) {
     element('span', 'key-unavailable', '선택 불가'),
   );
   const grid = element('div', 'seat-grid');
-  const selected = new Map();
+  const requestedIds = new Set(selectedIds);
+  const selected = new Map(list.filter((seat) => seat.available && requestedIds.has(seat.id))
+    .map((seat) => [seat.id, seat]));
   const total = element('p', 'seat-total');
-  const notice = element('p', 'seat-help seat-message');
+  const notice = element('p', 'seat-help seat-message', message);
   notice.setAttribute('role', 'status');
   total.setAttribute('role', 'status');
+  const submitReservation = button('button button-primary reserve-button', '예매하기', submitSeats);
 
   function updateTotal() {
     const selectedSeats = [...selected.values()];
     const price = selectedSeats.reduce((sum, seat) => sum + seat.price, 0);
     const names = selectedSeats.map((seat) => seat.seatName).join(', ');
     total.textContent = names ? `${names} · ${selected.size}석 · ${numberFormat.format(price)}원` : '선택한 좌석 0석';
+    submitReservation.disabled = !selected.size;
+  }
+
+  async function submitSeats() {
+    if (preview || closeDetail.disabled || !selected.size) return;
+    if (!isLoggedIn() || !accessToken()) {
+      notice.textContent = '로그인한 뒤 예매해 주세요.';
+      openLoginDialog();
+      return;
+    }
+
+    const seatIds = [...selected.keys()];
+    notice.textContent = '좌석을 확보하는 중입니다.';
+    submitReservation.disabled = closeDetail.disabled = true;
+    grid.inert = scheduleSection.inert = adminActions.inert = true;
+    try {
+      const reservation = await requestApi('reservations', {
+        method: 'POST',
+        authenticated: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scheduleId: schedule.id, seatIds }),
+      });
+      await loadSeats(schedule, { reservation });
+    } catch (error) {
+      if (error.status === 409 && error.code === 'SEAT_ALREADY_RESERVED') {
+        await loadSeats(schedule, {
+          selectedIds: seatIds,
+          message: '다른 사용자가 먼저 예매한 좌석이 있습니다. 남은 좌석을 확인해 다시 예매해 주세요.',
+        });
+      } else {
+        notice.textContent = error.status === 401
+          ? '로그인 시간이 만료됐습니다. 다시 로그인해 주세요.'
+          : error.message || '예매하지 못했습니다. 좌석을 확인하고 다시 시도해 주세요.';
+        if (error.status === 401) openLoginDialog();
+      }
+    } finally {
+      grid.inert = scheduleSection.inert = adminActions.inert = false;
+      closeDetail.disabled = false;
+      updateTotal();
+    }
   }
 
   for (const seat of list) {
@@ -541,7 +591,7 @@ function renderSeats(list, schedule) {
     });
     option.disabled = !seat.available;
     option.setAttribute('aria-label', label);
-    option.setAttribute('aria-pressed', 'false');
+    option.setAttribute('aria-pressed', String(selected.has(seat.id)));
     option.title = label;
     grid.append(option);
   }
@@ -552,23 +602,30 @@ function renderSeats(list, schedule) {
   seats.replaceChildren(element('p', 'seat-help', availability), key, grid);
   if (availableCount) {
     updateTotal();
-    seats.append(total, element('p', 'seat-help', '좌석을 선택해 예상 금액을 확인할 수 있습니다. 예매 기능은 준비 중입니다.'), notice);
+    seats.append(total);
+    if (!preview) seats.append(submitReservation);
   }
+  seats.append(notice);
 }
 
-async function loadSeats(schedule) {
+async function loadSeats(schedule, options = {}) {
   seatRequest?.abort();
   seatRequest = new AbortController();
   const { signal } = seatRequest;
   seatSection.hidden = false;
+  const { reservation, message } = options;
+  reservationFeedback.textContent = reservation
+    ? `예매 #${reservation.reservationId} · 결제 대기 · ${reservation.seats.map((seat) => seat.seatName).join(', ')} · ${numberFormat.format(reservation.totalPrice)}원 · 결제 마감 ${scheduleTime(reservation.expiresAt)}`
+    : '';
   showStatus(seats, '좌석을 불러오는 중입니다.');
   try {
     const list = await getData(`schedules/${schedule.id}/seats`, signal);
-    if (!signal.aborted) renderSeats(list, schedule);
+    if (!signal.aborted) renderSeats(list, schedule, options);
   } catch (error) {
     if (signal.aborted) return;
-    showStatus(seats, error.message || '좌석을 불러올 수 없습니다.', [
-      button('button', '다시 시도', () => loadSeats(schedule)),
+    const loadError = error.message || '좌석을 불러올 수 없습니다.';
+    showStatus(seats, [message, loadError].filter(Boolean).join(' '), [
+      button('button', '다시 시도', () => loadSeats(schedule, options)),
     ]);
   }
 }
@@ -626,10 +683,43 @@ function resetScheduleForm() {
   updateAdminActions();
 }
 
+function renderScheduleSeatPreview() {
+  scheduleSeatPreview.replaceChildren();
+  const validDimensions = scheduleSeatRows.validity.valid && scheduleSeatsPerRow.validity.valid;
+  scheduleSeatPreview.hidden = !validDimensions;
+  if (!validDimensions) {
+    scheduleSeatPreviewSummary.textContent = '행 수와 행당 좌석 수를 입력하면 배치를 미리 볼 수 있습니다.';
+    return;
+  }
+
+  const rows = scheduleSeatRows.valueAsNumber;
+  const seatsPerRow = scheduleSeatsPerRow.valueAsNumber;
+  const grade = scheduleSeatGrade.value.trim();
+  const price = scheduleSeatPrice.validity.valid
+    ? `좌석당 ${numberFormat.format(scheduleSeatPrice.valueAsNumber)}원`
+    : '가격 입력 필요';
+  scheduleSeatPreviewSummary.textContent = `생성할 좌석 ${numberFormat.format(rows * seatsPerRow)}석 · ${grade || '등급 입력 필요'} · ${price}`;
+  scheduleSeatPreview.style.setProperty('--seats-per-row', seatsPerRow);
+
+  const previewSeats = document.createDocumentFragment();
+  for (let row = 0; row < rows; row++) {
+    const rowName = String.fromCharCode('A'.charCodeAt(0) + row);
+    for (let number = 1; number <= seatsPerRow; number++) {
+      previewSeats.append(element('span', 'seat', `${rowName}${number}`));
+    }
+  }
+  scheduleSeatPreview.append(previewSeats);
+}
+
+scheduleForm.addEventListener('input', (event) => {
+  if (event.target.closest('.schedule-seat-layout')) renderScheduleSeatPreview();
+});
+
 openScheduleForm.addEventListener('click', () => {
   resetDeleteForm();
   scheduleFeedback.textContent = '';
   scheduleForm.hidden = false;
+  renderScheduleSeatPreview();
   updateAdminActions();
   scheduleDate.focus();
 });
@@ -645,21 +735,32 @@ scheduleForm.addEventListener('submit', async (event) => {
 
   const { id } = activePerformance;
   const { startAt, status } = Object.fromEntries(new FormData(scheduleForm));
+  const seatLayout = {
+    rows: scheduleSeatRows.valueAsNumber,
+    seatsPerRow: scheduleSeatsPerRow.valueAsNumber,
+    grade: scheduleSeatGrade.value.trim(),
+    price: scheduleSeatPrice.valueAsNumber,
+  };
   scheduleError.textContent = '';
+  if (!seatLayout.grade) {
+    scheduleError.textContent = '좌석 등급을 입력해 주세요.';
+    scheduleSeatGrade.focus();
+    return;
+  }
   submitSchedule.disabled = cancelSchedule.disabled = closeDetail.disabled = openDelete.disabled = true;
   try {
     const saved = await requestApi(`performances/${id}/schedules`, {
       method: 'POST',
       authenticated: true,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ startAt, status }),
+      body: JSON.stringify({ startAt, status, seatLayout }),
     });
     resetScheduleForm();
     openScheduleForm.focus();
-    scheduleFeedback.textContent = `${scheduleTime(saved.startAt)} 회차를 등록했습니다.`;
-    seatRequest?.abort();
-    seatSection.hidden = true;
-    loadSchedules(id, detailRequest.signal);
+    const count = numberFormat.format(seatLayout.rows * seatLayout.seatsPerRow);
+    scheduleFeedback.textContent = `${scheduleTime(saved.startAt)} 회차와 좌석 ${count}석을 등록했습니다.`;
+    loadSchedules(id, detailRequest.signal, saved.id);
+    loadSeats(saved);
   } catch (error) {
     scheduleError.textContent = error.status === 401
       ? '로그인 시간이 만료됐습니다. 다시 로그인해 주세요.'
@@ -670,7 +771,7 @@ scheduleForm.addEventListener('submit', async (event) => {
 });
 
 dialog.addEventListener('cancel', (event) => {
-  if (submitDelete.disabled || submitSchedule.disabled) event.preventDefault();
+  if (closeDetail.disabled) event.preventDefault();
 });
 dialog.addEventListener('close', () => {
   if (dialog.open) return;

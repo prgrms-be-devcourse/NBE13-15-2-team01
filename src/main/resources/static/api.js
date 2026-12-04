@@ -32,5 +32,8 @@ export async function requestApi(path, { authenticated = false, ...options } = {
   if (response.status === 401 && token && token === accessToken()) clearAccessToken();
   const error = await response.json().catch(() => null);
   const fieldMessage = Object.values(error?.fieldErrors ?? {})[0];
-  throw Object.assign(new Error(fieldMessage || error?.message || ''), { status: response.status });
+  throw Object.assign(new Error(fieldMessage || error?.message || ''), {
+    status: response.status,
+    code: error?.code,
+  });
 }

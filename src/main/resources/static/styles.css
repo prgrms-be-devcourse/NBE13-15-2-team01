@@ -219,6 +219,14 @@ dialog::backdrop { background: #13233c79; }
 .schedule-form { padding: 14px; margin-bottom: 12px; border: 1px solid var(--border); border-radius: 12px; }
 .schedule-form input { min-width: 0; }
 .schedule-form .button-primary { margin: 0; }
+.schedule-seat-layout { min-width: 0; margin: 0; padding: 0; border: 0; }
+.schedule-seat-layout legend { padding: 0; margin-bottom: 8px; font-weight: 700; }
+.schedule-seat-fields { display: grid; gap: 0 10px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); }
+.schedule-seat-layout .schedule-seat-preview {
+  grid-template-columns: repeat(var(--seats-per-row), 44px);
+  max-height: 180px; overflow: auto; margin: 6px 0;
+}
+.schedule-seat-preview .seat { display: grid; place-items: center; }
 #schedule-feedback:not(:empty) { margin-bottom: 10px; }
 .schedule-list { display: grid; gap: 7px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); }
 .schedule-button { display: grid; gap: 5px; justify-content: stretch; justify-items: start; text-align: left; }
@@ -237,13 +245,16 @@ dialog::backdrop { background: #13233c79; }
   min-height: 37px; padding: 4px 3px; border: 1px solid #9cacc3; border-radius: 8px;
   background: white; color: var(--ink); font-size: 12px; overflow-wrap: anywhere;
 }
-.seat:not(:disabled):hover { border-color: var(--accent); color: var(--accent); }
+button.seat:not(:disabled):hover { border-color: var(--accent); color: var(--accent); }
 .seat:disabled { color: var(--muted); background: var(--neutral); border-color: var(--border); text-decoration: line-through; }
 .seat[aria-pressed="true"], .seat[aria-pressed="true"]:hover { color: #fff; background: var(--accent); border-color: var(--accent); }
 .seat-total { margin-top: 13px; font-size: 14px; font-weight: 700; line-height: 1.6; }
 .seat-help { margin-top: 4px; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .seat-message { color: var(--accent-dark); }
 .seat-message:not(:empty) { margin-top: 5px; }
+.reserve-button { margin-top: 10px; }
+.reserve-button:disabled { opacity: .65; }
+#reservation-feedback:not(:empty) { margin-bottom: 10px; }
 
 @media (max-width: 760px) {
   .shell { width: calc(100% - 40px); }

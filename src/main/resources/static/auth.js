@@ -72,11 +72,13 @@ async function restoreAccount() {
   showAccount(null);
 }
 
-openLogin.addEventListener('click', () => {
+export function openLoginDialog() {
   errorMessage.textContent = '';
   loginNotice.textContent = '';
-  dialog.showModal();
-});
+  if (!dialog.open) dialog.showModal();
+}
+
+openLogin.addEventListener('click', openLoginDialog);
 
 dialog.addEventListener('cancel', (event) => {
   if (submit.disabled) event.preventDefault();

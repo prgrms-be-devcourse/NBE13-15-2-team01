@@ -3,6 +3,8 @@ package com.team01.ticketing.seat;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
@@ -12,6 +14,7 @@ import jakarta.persistence.Transient;
 public class Seat {
 
     @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
     @Column(name = "schedule_id", nullable = false)
@@ -30,6 +33,13 @@ public class Seat {
     private boolean available;
 
     protected Seat() {
+    }
+
+    public Seat(Long scheduleId, String seatName, String grade, int price) {
+        this.scheduleId = scheduleId;
+        this.seatName = seatName;
+        this.grade = grade;
+        this.price = price;
     }
 
     public Long getId() {

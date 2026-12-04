@@ -125,7 +125,7 @@ class AuthApiTests {
     @DisplayName("서버에 저장되지 않은 refresh 토큰이면 서명이 올바라도 401 UNAUTHORIZED")
     void reissueWithNotStoredToken() throws Exception {
         // 로그인 API를 거치지 않고 만든 토큰 (서명·만료는 정상, 서버 저장소에는 없음)
-        String notStored = jwtService.createRefresh(member.getId());
+        String notStored = jwtService.createRefresh(member.getId(), "test-family");
 
         reissue(new Cookie(COOKIE_NAME, notStored))
                 .andExpect(status().isUnauthorized())
@@ -133,28 +133,32 @@ class AuthApiTests {
     }
 
     @Test
-    @DisplayName("재발급에 한 번 쓴 refresh 토큰은 다시 쓸 수 없고, 새로 받은 토큰만 재발급된다")
+    @DisplayName("재발급에 이미 쓴 refresh 토큰이 다시 오면 재사용으로 보고 401, 같은 로그인의 최신 토큰도 무효화된다")
     void reuseRotatedToken() throws Exception {
         Cookie oldCookie = loginAndGetRefreshCookie();
         Cookie newCookie = reissue(oldCookie)
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getCookie(COOKIE_NAME);
 
-        // 예전 토큰은 이미 교체되어 거절
+        // 이미 교체된 토큰 재사용 -> 거절
         reissue(oldCookie)
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
-        // 예전 토큰 요청이 거절되어도 최신 토큰은 그대로 사용 가능 (그 요청만 거절)
-        reissue(newCookie).andExpect(status().isOk());
+        // 누가 먼저 사용했는지 알 수 없으므로 최신 토큰도 무효화 (다시 로그인해야 함)
+        reissue(newCookie).andExpect(status().isUnauthorized());
+
+        // 다시 로그인하면 정상적으로 재발급 가능
+        reissue(loginAndGetRefreshCookie()).andExpect(status().isOk());
     }
 
     @Test
-    @DisplayName("다시 로그인하면 이전 로그인의 refresh 토큰은 재발급할 수 없다")
+    @DisplayName("다시 로그인하면 이전 로그인의 refresh 토큰은 재발급할 수 없고, 현재 로그인은 유지된다")
     void reissueAfterNewLogin() throws Exception {
         Cookie firstCookie = loginAndGetRefreshCookie();
         Cookie secondCookie = loginAndGetRefreshCookie();
 
         reissue(firstCookie).andExpect(status().isUnauthorized());
+        // 이전 로그인(familyId가 다름)의 토큰은 재사용으로 보지 않아 현재 로그인은 그대로
         reissue(secondCookie).andExpect(status().isOk());
     }
 
@@ -181,7 +185,7 @@ class AuthApiTests {
     @DisplayName("refresh 토큰을 Bearer 헤더에 넣어 보호된 API를 호출하면 401 UNAUTHORIZED")
     void refreshTokenAsBearer() throws Exception {
         // refresh 토큰도 access 자리에 쓸 수 없음 (JWT 필터가 비로그인으로 처리)
-        String refreshToken = jwtService.createRefresh(member.getId());
+        String refreshToken = jwtService.createRefresh(member.getId(), "test-family");
 
         mvc.perform(get("/api/v1/members/me")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + refreshToken))
@@ -254,7 +258,7 @@ class AuthApiTests {
     @Test
     @DisplayName("허용되지 않은 Origin으로 재발급하면 403 FORBIDDEN")
     void reissueFromOtherOrigin() throws Exception {
-        String refreshToken = jwtService.createRefresh(member.getId());
+        String refreshToken = jwtService.createRefresh(member.getId(), "test-family");
 
         mvc.perform(post("/api/v1/auth/token/refresh")
                         .header(HttpHeaders.ORIGIN, "http://evil.example")

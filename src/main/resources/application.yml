@@ -21,6 +21,14 @@ spring:
       mode: always
   jackson:
     time-zone: Asia/Seoul
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 1s
+      connect-timeout: 1s
+      repositories:
+        enabled: false
 
 springdoc:
   swagger-ui:
@@ -32,6 +40,8 @@ logging:
     org.hibernate.SQL: debug
 
 ticketing:
+  redis:
+    enabled: ${REDIS_ENABLED:false}
   kopis:
     service-key: ${KOPIS_SERVICE_KEY:}
     base-url: http://www.kopis.or.kr/openApi/restful

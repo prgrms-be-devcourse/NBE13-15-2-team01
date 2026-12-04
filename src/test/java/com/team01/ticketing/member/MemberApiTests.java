@@ -220,7 +220,7 @@ class MemberApiTests {
     @Test
     @DisplayName("비밀번호를 바꾸면 이전에 저장된 refresh 토큰(다른 기기)으로는 재발급할 수 없다")
     void changePasswordInvalidatesOldRefreshToken() throws Exception {
-        refreshTokenStore.save(member.getId(), "old-refresh-token", Duration.ofDays(7));
+        refreshTokenStore.save(member.getId(), "old-refresh-token", "old-family", Duration.ofDays(7));
 
         changePassword("""
                 {"currentPassword": "password1!", "newPassword": "newpass12!"}

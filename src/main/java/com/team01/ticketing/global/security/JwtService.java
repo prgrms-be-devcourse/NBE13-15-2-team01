@@ -25,6 +25,8 @@ public class JwtService {
     public static final String TYPE_REFRESH = "refresh";
     public static final String CLAIM_TYPE = "tokenType";
     public static final String CLAIM_ROLE = "role";
+    // 같은 로그인에서 이어진 refresh 토큰을 묶는 값 (재사용 감지에 사용)
+    public static final String CLAIM_FAMILY = "familyId";
     // Authorization 헤더 값의 접두어
     private static final String BEARER_PREFIX = "Bearer ";
     // 서명과 검증에 쓰는 비밀 키
@@ -60,12 +62,14 @@ public class JwtService {
     }
 
     // refresh 토큰 발급 (memberId만 담고, 재발급할 때 DB에서 최신 role을 다시 읽음.)
-    public String createRefresh(Long memberId) {
+    // familyId : 로그인할 때 새로 만들고, 재발급할 때는 그대로 이어받음 (같은 로그인인지 구분)
+    public String createRefresh(Long memberId, String familyId) {
         Instant now = Instant.now();
         return Jwts.builder()
                 .subject(String.valueOf(memberId))
                 .id(UUID.randomUUID().toString())
                 .claim(CLAIM_TYPE, TYPE_REFRESH)
+                .claim(CLAIM_FAMILY, familyId)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(now.plusSeconds(refreshSeconds)))
                 .signWith(key, Jwts.SIG.HS256)
@@ -102,6 +106,15 @@ public class JwtService {
         } catch (IllegalArgumentException ex) {
             throw new BusinessException(ErrorCode.UNAUTHORIZED);
         }
+    }
+
+    // 검증된 refresh 클레임에서 familyId를 꺼냄 (없으면 401)
+    public String getFamilyId(Claims claims) {
+        String familyId = claims.get(CLAIM_FAMILY, String.class);
+        if (familyId == null || familyId.isBlank()) {
+            throw new BusinessException(ErrorCode.UNAUTHORIZED);
+        }
+        return familyId;
     }
 
     // 컨트롤러가 refresh 쿠키의 maxAge를 토큰 수명과 맞출 때 사용.

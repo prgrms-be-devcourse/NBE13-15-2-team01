@@ -1,3 +1,5 @@
+SET NAMES utf8mb4;
+
 INSERT IGNORE INTO member (id, email, password, name, role) VALUES
 (1, 'admin@ticketing.com', '$2a$10$/JQeZf.T4lGJAwu8X8IOnOj0DkWMPt.jyR9iYGWkfOMUBpUTcVKuq', '관리자', 'ADMIN'),
 (2, 'user1@ticketing.com', '$2a$10$/JQeZf.T4lGJAwu8X8IOnOj0DkWMPt.jyR9iYGWkfOMUBpUTcVKuq', '테스트유저1', 'USER'),

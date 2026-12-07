@@ -28,16 +28,16 @@ class ReservationPolicyTest {
     }
 
     @Test
-    @DisplayName("예매 오픈(시작 7일 전 00:00) 1초 전에는 예매할 수 없다")
+    @DisplayName("예매 오픈(시작 1개월 전 00:00) 1초 전에는 예매할 수 없다")
     void notBookableOneSecondBeforeOpen() {
-        LocalDateTime beforeOpen = LocalDateTime.of(2026, 11, 30, 23, 59, 59);
+        LocalDateTime beforeOpen = LocalDateTime.of(2026, 11, 7, 23, 59, 59);
         assertThat(policy.isBookable(schedule(ScheduleStatus.OPEN, SHOW_START), beforeOpen)).isFalse();
     }
 
     @Test
     @DisplayName("예매 오픈 정각부터 예매할 수 있다")
     void bookableAtOpen() {
-        LocalDateTime openAt = LocalDateTime.of(2026, 12, 1, 0, 0);
+        LocalDateTime openAt = LocalDateTime.of(2026, 11, 8, 0, 0);
         assertThat(policy.isBookable(schedule(ScheduleStatus.OPEN, SHOW_START), openAt)).isTrue();
     }
 

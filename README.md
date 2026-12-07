@@ -96,8 +96,14 @@ Windows에서는 `gradlew.bat bootRun` 또는 IntelliJ에서 `TicketingApplicati
 
 ### 6. 확인
 
-- Swagger UI: http://localhost:8080/swagger-ui.html
-- OpenAPI JSON: http://localhost:8080/v3/api-docs/v1
+-화면: http://localhost:8080/
+-Swagger UI: http://localhost:8080/swagger-ui.html
+-OpenAPI JSON: http://localhost:8080/v3/api-docs/v1
+
+
+-Swagger에서 인증이 필요한 API는 로그인 응답의 accessToken을 Authorize에 넣고 호출합니다.
+
+-로그인 상태(refresh 토큰)는 서버 메모리에 저장되므로, 서버를 재시작하면 다시 로그인해야 합니다.
 
 ## 데이터베이스
 

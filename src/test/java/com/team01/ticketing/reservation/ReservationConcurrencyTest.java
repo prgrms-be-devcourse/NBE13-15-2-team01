@@ -6,18 +6,14 @@ import com.team01.ticketing.reservation.dto.ReservationCreateRequest;
 import com.team01.ticketing.reservation.repository.ReservationSeatRepository;
 import com.team01.ticketing.reservation.service.ReservationService;
 import com.team01.ticketing.support.ConcurrentRunner;
-import com.team01.ticketing.support.TestClocks;
+import com.team01.ticketing.support.FixedClockConfig;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.jdbc.Sql;
 
-import java.time.Clock;
-import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.LongStream;
 import java.util.stream.Stream;
@@ -25,27 +21,18 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 동시 요청은 각자 다른 트랜잭션이라 커밋된 데이터만 서로 보임 -> 실제 커밋되게 테스트 트랜잭션 없이 실행, 정리는 cleanup.sql
+@Import(FixedClockConfig.class)
 @SpringBootTest
 @Sql({"/sql/reservation-cleanup.sql", "/sql/reservation-fixture.sql", "/sql/reservation-concurrency-members.sql"})
 @Sql(scripts = "/sql/reservation-cleanup.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
 class ReservationConcurrencyTest {
 
-    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 12, 0);
     private static final Long MEMBER = 1L;
     private static final Long SCHEDULE = 1L;
     private static final Long SEAT_A1 = 1L;
     private static final Long SEAT_A2 = 2L;
     private static final Long SEAT_A3 = 4L;
     private static final Long SEAT_A4 = 5L;
-
-    @TestConfiguration
-    static class FixedClockConfig {
-        @Bean
-        @Primary
-        Clock testClock() {
-            return TestClocks.fixedAt(NOW);
-        }
-    }
 
     @Autowired
     ReservationService reservationService;

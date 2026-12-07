@@ -1,4 +1,4 @@
-import { accessToken, clearAccessToken, requestApi, saveAccessToken } from './api.js';
+import { accessToken, clearAccessToken, refreshAccessToken, requestApi, saveAccessToken } from './api.js';
 
 const openLogin = document.getElementById('open-login');
 const closeLogin = document.getElementById('close-login');
@@ -36,6 +36,15 @@ const profileFields = document.getElementById('profile-fields');
 const profileName = document.getElementById('profile-name');
 const profileEmail = document.getElementById('profile-email');
 const profileRole = document.getElementById('profile-role');
+const profileForms = document.getElementById('profile-forms');
+const nameForm = document.getElementById('name-form');
+const submitName = document.getElementById('submit-name');
+const nameStatus = document.getElementById('name-status');
+const nameError = document.getElementById('name-error');
+const passwordForm = document.getElementById('password-form');
+const submitPassword = document.getElementById('submit-password');
+const passwordStatus = document.getElementById('password-status');
+const passwordError = document.getElementById('password-error');
 
 let profileRequest;
 let currentMember;
@@ -61,6 +70,8 @@ function showAccount(member) {
 }
 
 async function restoreAccount() {
+  // 탭을 새로 열면 access 토큰(sessionStorage)이 없으므로 refresh 토큰 쿠키로 재발급을 먼저 시도
+  if (!accessToken()) await refreshAccessToken();
   if (accessToken()) {
     try {
       showAccount(await requestApi('members/me', { authenticated: true }));
@@ -125,8 +136,13 @@ signupDialog.addEventListener('close', () => signupForm.reset());
 signupForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (submitSignup.disabled) return;
-  const { name, email, password } = Object.fromEntries(new FormData(signupForm));
+  const { name, email, password, passwordConfirm } = Object.fromEntries(new FormData(signupForm));
   signupError.textContent = '';
+  // 비밀번호 확인 : 입력 실수를 막는 화면 기능이라 프론트에서만 비교하고 서버에는 보내지 않음
+  if (password !== passwordConfirm) {
+    signupError.textContent = '비밀번호가 서로 일치하지 않습니다.';
+    return;
+  }
   submitSignup.disabled = closeSignup.disabled = true;
   try {
     const member = await requestApi('members', {
@@ -147,11 +163,28 @@ signupForm.addEventListener('submit', async (event) => {
   }
 });
 
-logout.addEventListener('click', () => {
+logout.addEventListener('click', async () => {
+  logout.disabled = true;
+  try {
+    // 서버에서 refresh 토큰을 지우고 쿠키를 만료시킴
+    await requestApi('auth/logout', { method: 'POST' });
+  } catch {
+    // 서버 호출이 실패해도 화면은 로그아웃 상태로 바꿈
+  } finally {
+    logout.disabled = false;
+  }
   clearAccessToken();
   showAccount(null);
   openLogin.focus();
 });
+
+// 내 정보 창에 회원 정보를 채움
+function showProfile(member) {
+  profileName.textContent = member.name;
+  profileEmail.textContent = member.email;
+  profileRole.textContent = member.role === 'ADMIN' ? '관리자' : '일반 회원';
+  nameForm.elements.namedItem('name').value = member.name;
+}
 
 openProfile.addEventListener('click', async () => {
   profileRequest?.abort();
@@ -159,16 +192,17 @@ openProfile.addEventListener('click', async () => {
   const { signal } = profileRequest;
   profileStatus.textContent = '회원 정보를 불러오는 중입니다.';
   profileFields.hidden = true;
+  profileForms.hidden = true;
+  resetProfileForms();
   profileDialog.showModal();
   try {
     const member = await requestApi('members/me', { authenticated: true, signal });
     if (signal.aborted) return;
     showAccount(member);
-    profileName.textContent = member.name;
-    profileEmail.textContent = member.email;
-    profileRole.textContent = member.role === 'ADMIN' ? '관리자' : '일반 회원';
+    showProfile(member);
     profileStatus.textContent = '';
     profileFields.hidden = false;
+    profileForms.hidden = false;
   } catch (error) {
     if (signal.aborted) return;
     if (error.status === 401) showAccount(null);
@@ -178,6 +212,77 @@ openProfile.addEventListener('click', async () => {
 
 profileDialog.addEventListener('close', () => {
   if (!profileDialog.open) profileRequest?.abort();
+});
+
+profileDialog.addEventListener('cancel', (event) => {
+  if (submitName.disabled || submitPassword.disabled) event.preventDefault();
+});
+
+function resetProfileForms() {
+  passwordForm.reset();
+  nameStatus.textContent = nameError.textContent = '';
+  passwordStatus.textContent = passwordError.textContent = '';
+}
+
+// 이름 수정 : PUT /api/v1/members/me
+nameForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (submitName.disabled) return;
+  const name = nameForm.elements.namedItem('name').value.trim();
+  nameStatus.textContent = nameError.textContent = '';
+  if (!name) {
+    nameError.textContent = '이름을 입력해 주세요.';
+    return;
+  }
+  submitName.disabled = true;
+  try {
+    const member = await requestApi('members/me', {
+      authenticated: true,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    // 헤더의 이름과 내 정보 창을 수정된 정보로 갱신
+    showAccount(member);
+    showProfile(member);
+    nameStatus.textContent = '이름이 변경됐습니다.';
+  } catch (error) {
+    if (error.status === 401) showAccount(null);
+    nameError.textContent = error.message || '이름을 변경하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  } finally {
+    submitName.disabled = false;
+  }
+});
+
+// 비밀번호 변경 : PUT /api/v1/members/me/password
+passwordForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (submitPassword.disabled) return;
+  const { currentPassword, newPassword, newPasswordConfirm } = Object.fromEntries(new FormData(passwordForm));
+  passwordStatus.textContent = passwordError.textContent = '';
+  if (newPassword !== newPasswordConfirm) {
+    passwordError.textContent = '새 비밀번호가 서로 일치하지 않습니다.';
+    return;
+  }
+  submitPassword.disabled = true;
+  try {
+    const result = await requestApi('members/me/password', {
+      authenticated: true,
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    // 비밀번호를 바꾸면 이전 토큰이 무효가 되므로 응답으로 받은 새 access 토큰을 저장
+    // (새 refresh 토큰은 서버가 쿠키로 내려줌)
+    saveAccessToken(result.accessToken);
+    passwordForm.reset();
+    passwordStatus.textContent = '비밀번호가 변경됐습니다. 다른 기기에서는 다시 로그인해야 합니다.';
+  } catch (error) {
+    if (error.status === 401) showAccount(null);
+    passwordError.textContent = error.message || '비밀번호를 변경하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+  } finally {
+    submitPassword.disabled = false;
+  }
 });
 
 openPerformanceForm.addEventListener('click', () => {

@@ -1,5 +1,6 @@
 import { accessToken, requestApi } from './api.js';
 import { isAdmin, isLoggedIn, openLoginDialog } from './auth.js';
+import { openPayment } from './reservations.js';
 
 const preview = new URLSearchParams(location.search).get('preview') === '1';
 const byId = (id) => document.getElementById(id);
@@ -170,9 +171,32 @@ function monthsEarlier(dateString, months) {
   return `${targetYear}-${pad(targetMonth + 1)}-${pad(Math.min(day, lastDay))}`;
 }
 
-function bookingWindow({ startDate }) {
+// 공연 카드의 예매 기간
+// 서버는 회차마다 '회차 시작일 1개월 전 00:00 ~ 회차 시작 전'에 예매를 받음 (ReservationPolicy)
+// 공연 목록에는 회차 정보가 없으므로 첫 회차(공연 시작일)가 열리는 날부터 마지막 회차(공연 종료일)까지로 표시
+function bookingWindow({ startDate, endDate }) {
   if (!startDate) return null;
-  return { opens: monthsEarlier(startDate, bookingOpenMonths), closes: startDate };
+  return { opens: monthsEarlier(startDate, bookingOpenMonths), closes: endDate || startDate };
+}
+
+// 회차별 예매 가능 여부 : 서버(ReservationPolicy)와 같은 기준
+// - OPEN이 아니면 마감
+// - 회차 시작 시각부터는 예매 불가
+// - 회차 시작일 1개월 전 00:00(한국 시간)부터 예매 가능
+function scheduleBooking(schedule, now = new Date()) {
+  const startAt = new Date(`${schedule.startAt}+09:00`);
+  const opensAt = new Date(`${monthsEarlier(schedule.startAt.slice(0, 10), bookingOpenMonths)}T00:00:00+09:00`);
+  if (schedule.status !== 'OPEN') {
+    return { open: false, label: '마감', message: '마감된 회차입니다.' };
+  }
+  if (now >= startAt) {
+    return { open: false, label: '예매 종료', message: '이미 시작한 회차라 예매할 수 없습니다.' };
+  }
+  if (now < opensAt) {
+    const opensDay = dayFormat.format(opensAt);
+    return { open: false, label: `${opensDay} 오픈`, message: `${opensDay} 00:00부터 예매할 수 있습니다.` };
+  }
+  return { open: true, label: '예매 가능', message: '' };
 }
 
 function isBookable(performance, today) {
@@ -361,7 +385,7 @@ function setView(next) {
   viewHelp.textContent = {
     all: '등록된 모든 공연입니다. 예매 기간이 아닌 공연은 상세만 볼 수 있습니다.',
     wished: '하트를 눌러 담아 둔 공연입니다.',
-    bookable: '공연 시작 1개월 전부터 공연 시작일까지 예매할 수 있습니다.',
+    bookable: '회차 시작 1개월 전 00:00부터 회차 시작 전까지 예매할 수 있습니다.',
   }[view];
   activeGenre = undefined;
   renderFilters();
@@ -493,7 +517,8 @@ async function loadSchedules(performanceId, detailSignal, selectedScheduleId) {
         loadSeats(schedule);
       });
       option.setAttribute('aria-pressed', String(schedule.id === selectedScheduleId));
-      option.append(element('small', '', schedule.status === 'OPEN' ? '좌석 조회 가능' : '마감'));
+      // 회차마다 서버 기준으로 예매 가능, 오픈 날짜, 마감을 표시 (좌석 현황은 어느 상태든 볼 수 있음)
+      option.append(element('small', '', scheduleBooking(schedule).label));
       options.append(option);
     }
     schedules.replaceChildren(options);
@@ -511,6 +536,8 @@ function renderSeats(list, schedule, { selectedIds = [], message = '' } = {}) {
     return;
   }
   const availableCount = list.filter((seat) => seat.available).length;
+  // 예매 기간이 아닌 회차는 좌석 현황만 보여 주고 선택·예매는 막음 (서버에서 409가 나는 요청을 보내지 않도록)
+  const booking = scheduleBooking(schedule);
   const key = element('div', 'seat-key');
   key.append(
     element('span', '', '선택 가능'),
@@ -596,11 +623,12 @@ function renderSeats(list, schedule, { selectedIds = [], message = '' } = {}) {
     grid.append(option);
   }
 
-  const availability = schedule.status === 'OPEN'
+  const availability = booking.open
     ? `선택 가능 ${numberFormat.format(availableCount)}석 / 전체 ${numberFormat.format(list.length)}석`
-    : '마감된 회차입니다.';
+    : booking.message;
+  grid.inert = !booking.open;
   seats.replaceChildren(element('p', 'seat-help', availability), key, grid);
-  if (availableCount) {
+  if (booking.open && availableCount) {
     updateTotal();
     seats.append(total);
     if (!preview) seats.append(submitReservation);
@@ -617,6 +645,12 @@ async function loadSeats(schedule, options = {}) {
   reservationFeedback.textContent = reservation
     ? `예매 #${reservation.reservationId} · 결제 대기 · ${reservation.seats.map((seat) => seat.seatName).join(', ')} · ${numberFormat.format(reservation.totalPrice)}원 · 결제 마감 ${scheduleTime(reservation.expiresAt)}`
     : '';
+  // 예매 직후 결제 대기 상태면 바로 결제할 수 있도록 결제 버튼 표시
+  if (reservation?.status === 'PENDING') {
+    reservationFeedback.append(' ', button('button reservation-pay', '결제하기', () => openPayment(reservation, (payment) => {
+      reservationFeedback.textContent = `예매 #${payment.reservationId} · 결제 완료 · 예매 확정 · ${numberFormat.format(payment.amount)}원`;
+    })));
+  }
   showStatus(seats, '좌석을 불러오는 중입니다.');
   try {
     const list = await getData(`schedules/${schedule.id}/seats`, signal);

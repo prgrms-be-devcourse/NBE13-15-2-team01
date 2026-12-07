@@ -13,8 +13,8 @@ public class ReservationPolicy {
     // 한 회원이 한 회차에 예매할 수 있는 최대 좌석 수 (ErrorCode.TICKET_LIMIT_EXCEEDED 메시지와 맞춤)
     public static final int MAX_SEATS_PER_SCHEDULE = 3;
 
-    // 회차 시작 며칠 전 00:00부터 예매를 여는지
-    private static final int BOOKING_OPEN_DAYS_BEFORE = 7;
+    // 회차 시작 몇 개월 전 00:00부터 예매를 여는지
+    public static final int BOOKING_OPEN_MONTHS_BEFORE = 1;
 
     public static final int PAYMENT_TIMEOUT_MINUTES = 15;
 
@@ -54,8 +54,8 @@ public class ReservationPolicy {
         return now.isBefore(schedule.getStartAt());
     }
 
-    // 예매 오픈 시각: 회차 시작일 기준 7일 전 00:00
+    // 예매 오픈 시각: 회차 시작일 기준 1개월 전 00:00
     private LocalDateTime bookingOpenAt(LocalDateTime startAt) {
-        return startAt.toLocalDate().minusDays(BOOKING_OPEN_DAYS_BEFORE).atStartOfDay();
+        return startAt.toLocalDate().minusMonths(BOOKING_OPEN_MONTHS_BEFORE).atStartOfDay();
     }
 }

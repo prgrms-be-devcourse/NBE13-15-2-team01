@@ -94,10 +94,29 @@ Windows에서는 `gradlew.bat bootRun` 또는 IntelliJ에서 `TicketingApplicati
 
 테이블은 앱 실행 시 `schema.sql`로 자동 생성됩니다.
 
-### 6. 확인
+### 6. 샘플 데이터 (선택)
+
+docs/sql/seed-data.sql을 실행하면 샘플 계정, 공연, 회차, 좌석이 들어갑니다. 
+
+앱 실행 시 자동으로 들어가지 않으므로, 앱을 한 번 실행해 테이블을 만든 뒤 직접 실행합니다.
+
+```
+docker exec -i ticketing-db mysql -uticketing -pticketing1234 ticketing < docs/sql/seed-data.sql
+```
+
+| 계정 | 역할 |
+|---|---|
+| admin@ticketing.com | ADMIN |
+| user1@ticketing.com | USER |
+| user2@ticketing.com | USER |
+
+
+### 7. 확인
 
 -화면: http://localhost:8080/
+
 -Swagger UI: http://localhost:8080/swagger-ui.html
+
 -OpenAPI JSON: http://localhost:8080/v3/api-docs/v1
 
 

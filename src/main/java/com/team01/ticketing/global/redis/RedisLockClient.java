@@ -46,4 +46,13 @@ public class RedisLockClient {
     public void unlockAll(List<String> keys, String token) {
         redis.execute(UNLOCK_ALL_SCRIPT, keys, token);
     }
+
+    // 키 하나짜리 잠금 (회원 락)
+    public boolean tryLock(String key, String token, Duration ttl) {
+        return tryLockAll(List.of(key), token, ttl);
+    }
+
+    public void unlock(String key, String token) {
+        unlockAll(List.of(key), token);
+    }
 }

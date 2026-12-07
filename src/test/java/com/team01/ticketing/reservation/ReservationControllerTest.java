@@ -5,16 +5,14 @@ import com.team01.ticketing.member.entity.Role;
 import com.team01.ticketing.reservation.entity.Reservation;
 import com.team01.ticketing.reservation.entity.ReservationStatus;
 import com.team01.ticketing.reservation.repository.ReservationRepository;
-import com.team01.ticketing.support.TestClocks;
+import com.team01.ticketing.support.FixedClockConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.jdbc.Sql;
@@ -22,7 +20,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -31,6 +28,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@Import(FixedClockConfig.class)
 @SpringBootTest
 @AutoConfigureMockMvc
 @Transactional
@@ -39,19 +37,9 @@ class ReservationControllerTest {
 
     // 현재 시각 12/1 12:00 기준으로 12/8 회차들은 예매 오픈(12/1 00:00) 이후이고 시작 전
     // 회차 1(OPEN)은 예매 가능, 회차 2는 마감(CLOSED) 상태로만 막힘
-    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 12, 0);
+    private static final LocalDateTime NOW = FixedClockConfig.NOW;
     private static final Long MEMBER_ID = 1L;
     private static final Long OTHER_MEMBER_ID = 2L;
-
-    // 스프링이 만드는 예매 정책에 고정 시계가 들어가도록 Clock 빈을 교체 (이 클래스에만 적용, 다른 통합 테스트는 실제 시계 그대로)
-    @TestConfiguration
-    static class FixedClockConfig {
-        @Bean
-        @Primary
-        Clock testClock() {
-            return TestClocks.fixedAt(NOW);
-        }
-    }
 
     @Autowired
     MockMvc mvc;

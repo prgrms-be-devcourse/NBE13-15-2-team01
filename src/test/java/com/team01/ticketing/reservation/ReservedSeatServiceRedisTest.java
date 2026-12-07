@@ -4,46 +4,33 @@ import com.team01.ticketing.reservation.dto.ReservationCreateRequest;
 import com.team01.ticketing.reservation.dto.ReservationResponse;
 import com.team01.ticketing.reservation.service.ReservationFacade;
 import com.team01.ticketing.reservation.service.ReservedSeatService;
+import com.team01.ticketing.support.FixedClockConfig;
 import com.team01.ticketing.support.RedisTestSupport;
-import com.team01.ticketing.support.TestClocks;
 import jakarta.persistence.EntityManagerFactory;
 import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.TestConfiguration;
-import org.springframework.context.annotation.Bean;
-import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.jdbc.Sql;
 
-import java.time.Clock;
-import java.time.LocalDateTime;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 // 스위치를 켜고 실제 레디스와 DB로 잡힌 좌석 캐시를 확인
 // 예매가 실제로 커밋돼야 해서 테스트 트랜잭션 없이 실행하고, 앞뒤로 정리 SQL을 돌림
+@Import(FixedClockConfig.class)
 @Sql({"/sql/reservation-cleanup.sql", "/sql/reservation-fixture.sql"})
 @Sql(scripts = "/sql/reservation-cleanup.sql", executionPhase = Sql.ExecutionPhase.AFTER_TEST_METHOD)
 @TestPropertySource(properties = "spring.jpa.properties.hibernate.generate_statistics=true")
 class ReservedSeatServiceRedisTest extends RedisTestSupport {
 
-    private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 12, 0);
     private static final Long MEMBER = 1L;
     private static final Long SCHEDULE = 1L;
     private static final Long SEAT_A1 = 1L;
-
-    @TestConfiguration
-    static class FixedClockConfig {
-        @Bean
-        @Primary
-        Clock testClock() {
-            return TestClocks.fixedAt(NOW);
-        }
-    }
 
     @Autowired
     ReservedSeatService reservedSeatService;

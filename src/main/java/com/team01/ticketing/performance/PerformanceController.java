@@ -27,7 +27,7 @@ public class PerformanceController {
         this.performanceService = performanceService;
     }
 
-    @GetMapping({"/api/v1/performances", "/api/performances"})
+    @GetMapping("/api/v1/performances")
     @Operation(summary = "공연 목록 조회 및 검색", description = "keyword, genre를 주면 조건에 맞는 공연만 돌려줍니다. 둘 다 없으면 전체 공연입니다.")
     public List<Performance> getPerformances(
             @Parameter(description = "공연명 또는 공연장에 포함된 검색어") @RequestParam(required = false) String keyword,

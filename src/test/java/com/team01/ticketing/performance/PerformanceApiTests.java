@@ -50,8 +50,6 @@ class PerformanceApiTests {
 
     @Test
     void readsPerformancesAndReturnsNotFoundForMissingId() throws Exception {
-        mvc.perform(get("/api/performances"))
-                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(101));
         mvc.perform(get("/api/v1/performances"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(101));
         mvc.perform(get("/api/v1/performances/101"))

@@ -183,7 +183,8 @@ function reservationItem(reservation) {
   );
   const meta = element('p', 'reservation-meta',
     `${formatTime(reservation.startAt)} · ${seatNames(reservation.seats)} · ${numberFormat.format(reservation.totalPrice)}원`);
-  const detail = element('dl', 'reservation-detail');
+  // 상세 영역 : 포스터 + 상세 정보 표 (상세 보기를 처음 누를 때 채움)
+  const detail = element('div', 'reservation-detail-body');
   detail.hidden = true;
   const message = element('p', 'login-error');
   message.setAttribute('role', 'alert');
@@ -227,7 +228,9 @@ async function toggleDetail(reservation, detail, detailButton, message) {
       ];
       if (data.status === 'PENDING') rows.push(['결제 마감', formatTime(data.expiresAt)]);
       if (data.canceledAt) rows.push(['취소 일시', formatTime(data.canceledAt)]);
-      detail.replaceChildren(...rows.flatMap(([term, value]) => [element('dt', '', term), element('dd', '', value)]));
+      const table = element('dl', 'reservation-detail');
+      table.append(...rows.flatMap(([term, value]) => [element('dt', '', term), element('dd', '', value)]));
+      detail.replaceChildren(reservationPoster(data.posterUrl), table);
     } catch (error) {
       message.textContent = loginExpired(error) || error.message || '상세 정보를 불러오지 못했습니다.';
       return;
@@ -237,6 +240,34 @@ async function toggleDetail(reservation, detail, detailButton, message) {
   }
   detail.hidden = false;
   detailButton.textContent = '상세 닫기';
+}
+
+// 상세 응답의 posterUrl로 포스터 표시
+// 포스터가 없거나, http(s) 주소가 아니거나, 이미지를 불러오지 못하면 기본 공연장 이미지로 대신 표시
+function reservationPoster(posterUrl) {
+  const fallback = 'images/theater.jpg';
+  const frame = element('span', 'reservation-poster');
+  const img = element('img');
+  img.alt = '';
+  img.decoding = 'async';
+  img.src = fallback;
+  if (posterUrl) {
+    try {
+      const url = new URL(posterUrl, location.href);
+      if (url.protocol === 'https:' || url.protocol === 'http:') {
+        img.dataset.cover = 'poster';
+        img.addEventListener('error', () => {
+          delete img.dataset.cover;
+          img.src = fallback;
+        }, { once: true });
+        img.src = url.href;
+      }
+    } catch {
+      // 주소 형식이 잘못되면 기본 이미지 유지
+    }
+  }
+  frame.append(img);
+  return frame;
 }
 
 // 예매 취소 : 되돌릴 수 없으므로 한 번 더 확인한 뒤 취소

@@ -2,6 +2,7 @@ import { accessToken, requestApi } from './api.js';
 import { isAdmin, isLoggedIn, openLoginDialog, showPerformanceForm } from './auth.js';
 import { openPayment } from './reservations.js';
 import { button, element } from './dom.js';
+import { genreOf, posterFor } from './poster.js';
 
 const preview = new URLSearchParams(location.search).get('preview') === '1';
 const byId = (id) => document.getElementById(id);
@@ -43,11 +44,6 @@ let editingSchedule;
 let deletingSchedule;
 let deleteTrigger;
 
-const covers = new Map([
-  ['뮤지컬', 'images/musical.jpg'],
-  ['연극', 'images/play.jpg'],
-  ['콘서트', 'images/concert.jpg'],
-]);
 const numberFormat = new Intl.NumberFormat('ko-KR');
 const dayFormat = new Intl.DateTimeFormat('ko-KR', {
   timeZone: 'Asia/Seoul', month: 'long', day: 'numeric', weekday: 'short',
@@ -86,10 +82,6 @@ async function getData(path, signal) {
   return requestApi(path, { signal });
 }
 
-function genreOf(performance) {
-  return performance.genre?.trim() || '기타';
-}
-
 function dateRange({ startDate, endDate }) {
   const format = (date) => date?.replaceAll('-', '.');
   if (startDate && endDate && startDate !== endDate) {
@@ -102,34 +94,6 @@ function scheduleTime(value) {
   const date = new Date(`${value}+09:00`);
   if (Number.isNaN(date.getTime())) return '시간 미정';
   return `${dayFormat.format(date)} · ${timeFormat.format(date)}`;
-}
-
-function posterFor(performance, lazy = false) {
-  const frame = element('span', 'poster');
-  const img = element('img');
-  const fallback = covers.get(genreOf(performance)) ?? 'images/theater.jpg';
-  img.alt = '';
-  img.decoding = 'async';
-  if (lazy) img.loading = 'lazy';
-  img.src = fallback;
-
-  if (performance.posterUrl) {
-    try {
-      const url = new URL(performance.posterUrl, location.href);
-      if (url.protocol === 'https:' || url.protocol === 'http:') {
-        img.dataset.cover = 'poster';
-        img.addEventListener('error', () => {
-          delete img.dataset.cover;
-          img.src = fallback;
-        }, { once: true });
-        img.src = url.href;
-      }
-    } catch {
-      // Keep the genre cover if the stored poster URL is invalid.
-    }
-  }
-  frame.append(img);
-  return frame;
 }
 
 const bookingOpenMonths = 1;

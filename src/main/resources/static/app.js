@@ -1,5 +1,6 @@
 import { accessToken, requestApi } from './api.js';
 import { isAdmin, isLoggedIn, openLoginDialog } from './auth.js';
+import { openPayment } from './reservations.js';
 
 const preview = new URLSearchParams(location.search).get('preview') === '1';
 const byId = (id) => document.getElementById(id);
@@ -617,6 +618,12 @@ async function loadSeats(schedule, options = {}) {
   reservationFeedback.textContent = reservation
     ? `예매 #${reservation.reservationId} · 결제 대기 · ${reservation.seats.map((seat) => seat.seatName).join(', ')} · ${numberFormat.format(reservation.totalPrice)}원 · 결제 마감 ${scheduleTime(reservation.expiresAt)}`
     : '';
+  // 예매 직후 결제 대기 상태면 바로 결제할 수 있도록 결제 버튼 표시
+  if (reservation?.status === 'PENDING') {
+    reservationFeedback.append(' ', button('button reservation-pay', '결제하기', () => openPayment(reservation, (payment) => {
+      reservationFeedback.textContent = `예매 #${payment.reservationId} · 결제 완료 · 예매 확정 · ${numberFormat.format(payment.amount)}원`;
+    })));
+  }
   showStatus(seats, '좌석을 불러오는 중입니다.');
   try {
     const list = await getData(`schedules/${schedule.id}/seats`, signal);

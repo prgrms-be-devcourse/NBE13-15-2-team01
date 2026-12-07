@@ -7,6 +7,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterErrors;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -34,8 +36,7 @@ public class ApiExceptionAdvice {
     @ExceptionHandler({
             HttpMessageNotReadableException.class,
             MissingServletRequestParameterException.class,
-            MethodArgumentTypeMismatchException.class,
-            HandlerMethodValidationException.class
+            MethodArgumentTypeMismatchException.class
     })
     public ResponseEntity<ApiError> handlerValidationError() {
         ErrorCode code = ErrorCode.VALIDATION_ERROR;
@@ -49,6 +50,21 @@ public class ApiExceptionAdvice {
         for (FieldError error : e.getBindingResult().getFieldErrors()) {
             String name = error.getField().split("[\\[.]")[0];
             fieldErrors.putIfAbsent(name, error.getDefaultMessage());
+        }
+        ErrorCode code = ErrorCode.VALIDATION_ERROR;
+        return ResponseEntity.status(code.getStatus())
+                .body(new ApiError(code.name(), code.getMessage(), fieldErrors));
+    }
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ApiError> handlerMethodValidation(HandlerMethodValidationException e) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        for (ParameterValidationResult result : e.getParameterValidationResults()) {
+            if (result instanceof ParameterErrors errors) {
+                for (FieldError error : errors.getFieldErrors()) {
+                    String name = error.getField().split("[\\[.]")[0];
+                    fieldErrors.putIfAbsent(name, error.getDefaultMessage());
+                }
+            }
         }
         ErrorCode code = ErrorCode.VALIDATION_ERROR;
         return ResponseEntity.status(code.getStatus())

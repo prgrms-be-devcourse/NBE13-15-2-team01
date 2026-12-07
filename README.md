@@ -76,7 +76,7 @@ FLUSH PRIVILEGES;
 
 | 변수 | 필수 | 설명 |
 |---|---|---|
-| `JWT_SECRET` | 필수 | JWT 서명 키. 기본값이 없어 설정하지 않으면 앱이 실행되지 않습니다. |
+| `JWT_SECRET` | 필수 | JWT 서명 키. 기본값이 없어 설정하지 않으면 앱이 실행되지 않습니다. 32byte 이상 |
 | `DB_URL`, `DB_USERNAME`, `DB_PASSWORD` | 선택 | 기본값은 위에서 만든 `ticketing` / `ticketing1234` 계정입니다. |
 | `KOPIS_SERVICE_KEY` | 선택 | KOPIS 가져오기(관리자)에 필요한 인증키. 발급받은 키를 각자 `.env`에 넣습니다. |
 | `REDIS_ENABLED` | 선택 | `true`일 때만 Redis 캐시를 사용합니다. 기본값은 `false`입니다. |
@@ -94,10 +94,35 @@ Windows에서는 `gradlew.bat bootRun` 또는 IntelliJ에서 `TicketingApplicati
 
 테이블은 앱 실행 시 `schema.sql`로 자동 생성됩니다.
 
-### 6. 확인
+### 6. 샘플 데이터 (선택)
 
-- Swagger UI: http://localhost:8080/swagger-ui.html
-- OpenAPI JSON: http://localhost:8080/v3/api-docs/v1
+docs/sql/seed-data.sql을 실행하면 샘플 계정, 공연, 회차, 좌석이 들어갑니다. 
+
+앱 실행 시 자동으로 들어가지 않으므로, 앱을 한 번 실행해 테이블을 만든 뒤 직접 실행합니다.
+
+```
+docker exec -i ticketing-db mysql -uticketing -pticketing1234 ticketing < docs/sql/seed-data.sql
+```
+
+| 계정 | 역할 |
+|---|---|
+| admin@ticketing.com | ADMIN |
+| user1@ticketing.com | USER |
+| user2@ticketing.com | USER |
+
+
+### 7. 확인
+
+-화면: http://localhost:8080/
+
+-Swagger UI: http://localhost:8080/swagger-ui.html
+
+-OpenAPI JSON: http://localhost:8080/v3/api-docs/v1
+
+
+-Swagger에서 인증이 필요한 API는 로그인 응답의 accessToken을 Authorize에 넣고 호출합니다.
+
+-로그인 상태(refresh 토큰)는 서버 메모리에 저장되므로, 서버를 재시작하면 다시 로그인해야 합니다.
 
 ## 데이터베이스
 
@@ -137,7 +162,7 @@ Windows에서는 `gradlew.bat bootRun` 또는 IntelliJ에서 `TicketingApplicati
 ./gradlew test
 ```
 
-테스트는 `test` 프로필로 실행되며 별도 DB(`ticketing_test`)를 사용하므로 개발 데이터와 섞이지 않습니다. 현재 179개이며, 만료 경계(14분 59초와 15분 정각), 동시 예매, 회차 삭제 제한, 토큰 만료 경계를 포함합니다. 시간은 `Clock`으로 주입해 고정합니다.
+테스트는 `test` 프로필로 실행되며 별도 DB(`ticketing_test`)를 사용하므로 개발 데이터와 섞이지 않습니다. 현재 182개이며, 만료 경계(14분 59초와 15분 정각), 동시 예매, 회차 삭제 제한, 토큰 만료 경계를 포함합니다. 시간은 `Clock`으로 주입해 고정합니다.
 
 ## 에러 응답 형식
 

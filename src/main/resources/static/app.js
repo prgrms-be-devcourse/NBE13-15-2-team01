@@ -1,6 +1,7 @@
 import { accessToken, requestApi } from './api.js';
-import { isAdmin, isLoggedIn, openLoginDialog } from './auth.js';
+import { isAdmin, isLoggedIn, openLoginDialog, showPerformanceForm } from './auth.js';
 import { openPayment } from './reservations.js';
+import { button, element } from './dom.js';
 
 const preview = new URLSearchParams(location.search).get('preview') === '1';
 const byId = (id) => document.getElementById(id);
@@ -27,6 +28,7 @@ const submitDelete = byId('submit-delete-performance');
 const openScheduleForm = byId('open-schedule-form');
 const scheduleForm = byId('schedule-form');
 const scheduleDate = byId('schedule-start-at');
+const seatLayoutFields = byId('schedule-seat-layout');
 const scheduleSeatRows = byId('schedule-seat-rows');
 const scheduleSeatsPerRow = byId('schedule-seats-per-row');
 const scheduleSeatGrade = byId('schedule-seat-grade');
@@ -37,6 +39,9 @@ const scheduleError = byId('schedule-form-error');
 const scheduleFeedback = byId('schedule-feedback');
 const cancelSchedule = byId('cancel-schedule-form');
 const submitSchedule = byId('submit-schedule');
+let editingSchedule;
+let deletingSchedule;
+let deleteTrigger;
 
 const covers = new Map([
   ['뮤지컬', 'images/musical.jpg'],
@@ -58,20 +63,6 @@ let seatRequest;
 let catalogRequest;
 let scheduleRequest;
 let activePerformance;
-
-function element(tag, className, content) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (content !== undefined) node.textContent = content;
-  return node;
-}
-
-function button(className, label, action) {
-  const node = element('button', className, label);
-  node.type = 'button';
-  node.addEventListener('click', action);
-  return node;
-}
 
 function showStatus(container, message, actions = []) {
   const box = element('div', 'status-box');
@@ -233,10 +224,6 @@ function syncWishButton(control) {
   control.setAttribute('aria-pressed', String(on));
   control.textContent = on ? '♥' : '♡';
   control.setAttribute('aria-label', `${control.dataset.title} ${on ? '찜 해제' : '찜하기'}`);
-}
-
-function syncWishButtons() {
-  for (const control of cards.querySelectorAll('.wish-button')) syncWishButton(control);
 }
 
 async function toggleWish(performance, control) {
@@ -405,7 +392,7 @@ async function loadCatalog() {
     search.disabled = !performances.length;
     renderFilters();
     renderCards();
-    if (search.value.trim()) runSearch();
+    if (search.value.trim()) void runSearch();
   } catch (error) {
     if (signal.aborted) return;
     showStatus(catalogStatus, error.message || '공연 목록을 불러올 수 없습니다.', [
@@ -487,7 +474,7 @@ async function openPerformance(performance) {
     activePerformance = detail;
     updateAdminActions();
     renderSummary(detail);
-    loadSchedules(detail.id, signal);
+    void loadSchedules(detail.id, signal);
   } catch (error) {
     if (signal.aborted) return;
     showStatus(detailSummary, error.message || '공연 상세 정보를 불러올 수 없습니다.', [
@@ -513,13 +500,27 @@ async function loadSchedules(performanceId, detailSignal, selectedScheduleId) {
     const options = element('div', 'schedule-list');
     for (const schedule of list) {
       const option = button('button schedule-button', scheduleTime(schedule.startAt), () => {
-        for (const control of options.children) control.setAttribute('aria-pressed', String(control === option));
+        for (const control of options.querySelectorAll('.schedule-button')) {
+          control.setAttribute('aria-pressed', String(control === option));
+        }
         loadSeats(schedule);
       });
       option.setAttribute('aria-pressed', String(schedule.id === selectedScheduleId));
       // 회차마다 서버 기준으로 예매 가능, 오픈 날짜, 마감을 표시 (좌석 현황은 어느 상태든 볼 수 있음)
       option.append(element('small', '', scheduleBooking(schedule).label));
-      options.append(option);
+      const row = element('div', 'schedule-card');
+      row.append(option);
+      if (!preview) {
+        const actions = element('div', 'schedule-management');
+        actions.hidden = !isAdmin();
+        const edit = button('button', '회차 수정', () => showScheduleForm(schedule));
+        const remove = button('button danger-button', '회차 삭제', () => confirmDelete(schedule, remove));
+        edit.setAttribute('aria-label', `${scheduleTime(schedule.startAt)} 회차 수정`);
+        remove.setAttribute('aria-label', `${scheduleTime(schedule.startAt)} 회차 삭제`);
+        actions.append(edit, remove);
+        row.append(actions);
+      }
+      options.append(row);
     }
     schedules.replaceChildren(options);
   } catch (error) {
@@ -669,48 +670,76 @@ function updateAdminActions() {
   adminActions.hidden = !canManage;
   openScheduleForm.hidden = !canManage || !scheduleForm.hidden;
   if (!canManage) scheduleForm.hidden = true;
+  for (const actions of schedules.querySelectorAll('.schedule-management')) actions.hidden = !canManage;
 }
 
 function resetDeleteForm() {
+  deletingSchedule = undefined;
   deleteForm.hidden = true;
   openDelete.hidden = false;
   deleteError.textContent = '';
 }
 
-openDelete.addEventListener('click', () => {
+function confirmDelete(schedule, trigger) {
+  if (closeDetail.disabled || !isAdmin()) return;
   resetScheduleForm();
-  deletePrompt.textContent = `‘${activePerformance.title}’ 공연을 삭제할까요? 삭제한 공연은 복구할 수 없습니다.`;
+  resetDeleteForm();
+  deletingSchedule = schedule;
+  deleteTrigger = trigger;
+  deletePrompt.textContent = schedule
+    ? `${scheduleTime(schedule.startAt)} 회차와 연결된 좌석을 삭제할까요? 삭제 후 복구할 수 없습니다.`
+    : `‘${activePerformance.title}’ 공연을 삭제할까요? 삭제 후 복구할 수 없습니다.`;
   openDelete.hidden = true;
   deleteForm.hidden = false;
   cancelDelete.focus();
+}
+
+openDelete.addEventListener('click', () => confirmDelete(undefined, openDelete));
+byId('edit-performance').addEventListener('click', () => {
+  if (!closeDetail.disabled && activePerformance) showPerformanceForm(activePerformance);
 });
 
 cancelDelete.addEventListener('click', () => {
   resetDeleteForm();
-  openDelete.focus();
+  (deleteTrigger?.isConnected ? deleteTrigger : openDelete).focus();
 });
 
 deleteForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (submitDelete.disabled || submitSchedule.disabled || !activePerformance || !isAdmin()) return;
   const { id, title } = activePerformance;
+  const schedule = deletingSchedule;
   deleteError.textContent = '';
   submitDelete.disabled = cancelDelete.disabled = closeDetail.disabled = openScheduleForm.disabled = true;
+  seatSection.inert = true;
   try {
-    await requestApi(`performances/${id}`, { method: 'DELETE', authenticated: true });
+    const path = schedule ? `performances/${id}/schedules/${schedule.id}` : `performances/${id}`;
+    await requestApi(path, { method: 'DELETE', authenticated: true });
+    if (schedule) {
+      resetDeleteForm();
+      seatRequest?.abort();
+      seatSection.hidden = true;
+      scheduleFeedback.textContent = `${scheduleTime(schedule.startAt)} 회차를 삭제했습니다.`;
+      void loadSchedules(id, detailRequest.signal);
+      openScheduleForm.disabled = false;
+      openScheduleForm.focus();
+      return;
+    }
     dialog.close();
     byId('catalog-feedback').textContent = `‘${title}’ 공연을 삭제했습니다.`;
-    loadCatalog();
+    void loadCatalog();
   } catch (error) {
     deleteError.textContent = error.status === 401
       ? '로그인 시간이 만료됐습니다. 다시 로그인해 주세요.'
-      : error.message || '공연을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+      : error.message || `${schedule ? '회차' : '공연'}를 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.`;
   } finally {
     submitDelete.disabled = cancelDelete.disabled = closeDetail.disabled = openScheduleForm.disabled = false;
+    seatSection.inert = false;
   }
 });
 
 function resetScheduleForm() {
+  editingSchedule = undefined;
   scheduleForm.reset();
   scheduleForm.hidden = true;
   scheduleError.textContent = '';
@@ -749,14 +778,28 @@ scheduleForm.addEventListener('input', (event) => {
   if (event.target.closest('.schedule-seat-layout')) renderScheduleSeatPreview();
 });
 
-openScheduleForm.addEventListener('click', () => {
+function showScheduleForm(schedule) {
+  if (closeDetail.disabled || !isAdmin()) return;
   resetDeleteForm();
+  resetScheduleForm();
+  editingSchedule = schedule;
+  const editing = Boolean(schedule);
+  seatLayoutFields.hidden = seatLayoutFields.disabled = editing;
+  submitSchedule.textContent = editing ? '수정하기' : '등록하기';
+  scheduleDate.step = editing ? '1' : '60';
+  if (editing) {
+    scheduleDate.value = schedule.startAt;
+    scheduleForm.elements.namedItem('status').value = schedule.status;
+  } else {
+    renderScheduleSeatPreview();
+  }
   scheduleFeedback.textContent = '';
   scheduleForm.hidden = false;
-  renderScheduleSeatPreview();
   updateAdminActions();
   scheduleDate.focus();
-});
+}
+
+openScheduleForm.addEventListener('click', () => showScheduleForm());
 
 cancelSchedule.addEventListener('click', () => {
   resetScheduleForm();
@@ -769,38 +812,43 @@ scheduleForm.addEventListener('submit', async (event) => {
 
   const { id } = activePerformance;
   const { startAt, status } = Object.fromEntries(new FormData(scheduleForm));
-  const seatLayout = {
+  const editing = editingSchedule;
+  const seatLayout = editing ? undefined : {
     rows: scheduleSeatRows.valueAsNumber,
     seatsPerRow: scheduleSeatsPerRow.valueAsNumber,
     grade: scheduleSeatGrade.value.trim(),
     price: scheduleSeatPrice.valueAsNumber,
   };
   scheduleError.textContent = '';
-  if (!seatLayout.grade) {
+  if (seatLayout && !seatLayout.grade) {
     scheduleError.textContent = '좌석 등급을 입력해 주세요.';
     scheduleSeatGrade.focus();
     return;
   }
   submitSchedule.disabled = cancelSchedule.disabled = closeDetail.disabled = openDelete.disabled = true;
+  seatSection.inert = true;
   try {
-    const saved = await requestApi(`performances/${id}/schedules`, {
-      method: 'POST',
+    const path = `performances/${id}/schedules`;
+    const saved = await requestApi(editing ? `${path}/${editing.id}` : path, {
+      method: editing ? 'PUT' : 'POST',
       authenticated: true,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ startAt, status, seatLayout }),
     });
     resetScheduleForm();
     openScheduleForm.focus();
-    const count = numberFormat.format(seatLayout.rows * seatLayout.seatsPerRow);
-    scheduleFeedback.textContent = `${scheduleTime(saved.startAt)} 회차와 좌석 ${count}석을 등록했습니다.`;
-    loadSchedules(id, detailRequest.signal, saved.id);
-    loadSeats(saved);
+    scheduleFeedback.textContent = seatLayout
+      ? `${scheduleTime(saved.startAt)} 회차와 좌석 ${numberFormat.format(seatLayout.rows * seatLayout.seatsPerRow)}석을 등록했습니다.`
+      : `${scheduleTime(saved.startAt)} 회차를 수정했습니다.`;
+    void loadSchedules(id, detailRequest.signal, saved.id);
+    void loadSeats(saved);
   } catch (error) {
     scheduleError.textContent = error.status === 401
       ? '로그인 시간이 만료됐습니다. 다시 로그인해 주세요.'
-      : error.message || '회차를 등록하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+      : error.message || '회차 정보를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
   } finally {
     submitSchedule.disabled = cancelSchedule.disabled = closeDetail.disabled = openDelete.disabled = false;
+    seatSection.inert = false;
   }
 });
 
@@ -814,7 +862,7 @@ dialog.addEventListener('close', () => {
 });
 document.addEventListener('account-changed', () => {
   updateAdminActions();
-  loadWishes();
+  void loadWishes();
 });
 search.addEventListener('input', onSearchInput);
 document.addEventListener('performance-registered', ({ detail: performance }) => {
@@ -823,14 +871,19 @@ document.addEventListener('performance-registered', ({ detail: performance }) =>
   setView('all');
   byId('catalog-feedback').textContent = `‘${performance.title}’ 공연을 등록했습니다.`;
   byId('performances').scrollIntoView();
-  loadCatalog();
+  void loadCatalog();
+});
+document.addEventListener('performance-updated', ({ detail: performance }) => {
+  byId('catalog-feedback').textContent = `‘${performance.title}’ 공연을 수정했습니다.`;
+  void loadCatalog();
+  if (dialog.open && activePerformance?.id === performance.id) void openPerformance(performance);
 });
 document.addEventListener('kopis-imported', ({ detail }) => {
   search.value = '';
   searchResults = null;
   setView('all');
   byId('catalog-feedback').textContent = `KOPIS 공연 ${numberFormat.format(detail?.fetched ?? 0)}건을 가져왔습니다.`;
-  loadCatalog();
+  void loadCatalog();
 });
 tabBookable.addEventListener('click', () => setView('bookable'));
 tabAll.addEventListener('click', () => setView('all'));
@@ -838,4 +891,4 @@ tabWished.addEventListener('click', () => setView('wished'));
 byId('nav-bookable').addEventListener('click', () => setView('bookable'));
 byId('nav-all').addEventListener('click', () => setView('all'));
 byId('preview-banner').hidden = !preview;
-loadCatalog();
+void loadCatalog();

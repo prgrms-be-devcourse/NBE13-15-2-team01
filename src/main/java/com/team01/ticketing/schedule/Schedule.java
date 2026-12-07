@@ -11,8 +11,10 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDateTime;
+import lombok.Getter;
 
 @Entity
+@Getter
 @Table(name = "schedule")
 public class Schedule {
 
@@ -39,23 +41,12 @@ public class Schedule {
 
     Schedule(Long performanceId, LocalDateTime startAt, ScheduleStatus status) {
         this.performanceId = performanceId;
+        update(startAt, status);
+    }
+
+    void update(LocalDateTime startAt, ScheduleStatus status) {
         this.startAt = startAt;
         this.status = status;
     }
 
-    public Long getId() {
-        return id;
-    }
-
-    public Long getPerformanceId() {
-        return performanceId;
-    }
-
-    public LocalDateTime getStartAt() {
-        return startAt;
-    }
-
-    public ScheduleStatus getStatus() {
-        return status;
-    }
 }

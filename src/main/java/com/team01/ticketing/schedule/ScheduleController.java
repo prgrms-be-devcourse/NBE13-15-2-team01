@@ -6,9 +6,11 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
 import java.util.List;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -35,5 +37,19 @@ public class ScheduleController {
     public Schedule createSchedule(@PathVariable @Positive Long performanceId,
                                    @Valid @RequestBody ScheduleCreateRequest request) {
         return scheduleService.createSchedule(performanceId, request);
+    }
+
+    @PutMapping("/api/v1/performances/{performanceId}/schedules/{scheduleId}")
+    @Operation(summary = "회차 시작 일시와 상태 수정")
+    public Schedule updateSchedule(@PathVariable @Positive Long performanceId, @PathVariable @Positive Long scheduleId,
+                                   @Valid @RequestBody ScheduleUpdateRequest request) {
+        return scheduleService.updateSchedule(performanceId, scheduleId, request);
+    }
+
+    @DeleteMapping("/api/v1/performances/{performanceId}/schedules/{scheduleId}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    @Operation(summary = "예매 이력이 없는 회차와 좌석 삭제")
+    public void deleteSchedule(@PathVariable @Positive Long performanceId, @PathVariable @Positive Long scheduleId) {
+        scheduleService.deleteSchedule(performanceId, scheduleId);
     }
 }

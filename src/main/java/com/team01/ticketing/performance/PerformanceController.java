@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -45,6 +46,13 @@ public class PerformanceController {
     @Operation(summary = "공연 등록")
     public Performance createPerformance(@Valid @RequestBody Performance performance) {
         return performanceService.createPerformance(performance);
+    }
+
+    @PutMapping("/api/v1/performances/{performanceId}")
+    @Operation(summary = "공연 정보 수정")
+    public Performance updatePerformance(@PathVariable @Positive Long performanceId,
+                                         @Valid @RequestBody Performance input) {
+        return performanceService.updatePerformance(performanceId, input);
     }
 
     @DeleteMapping("/api/v1/performances/{performanceId}")

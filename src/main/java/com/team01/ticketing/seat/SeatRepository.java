@@ -3,8 +3,15 @@ package com.team01.ticketing.seat;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface SeatRepository extends JpaRepository<Seat, Long> {
+
+    @Modifying
+    @Query("delete from Seat s where s.scheduleId = :scheduleId")
+    void deleteAllForSchedule(@Param("scheduleId") Long scheduleId);
 
     List<Seat> findAllByScheduleIdOrderByIdAsc(Long scheduleId);
 

@@ -1,4 +1,5 @@
 import { requestApi } from './api.js';
+import { button, element } from './dom.js';
 
 // 내 예매(목록, 상세, 취소)와 모의 결제 화면
 // GET   /api/v1/reservations/me?status=&page=   : 내 예매 목록 (최신순, 한 페이지 10개)
@@ -35,20 +36,6 @@ let listRequest;
 // 결제할 예매와 결제 완료 후 실행할 함수
 let paying = null;
 
-function element(tag, className, content) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (content !== undefined) node.textContent = content;
-  return node;
-}
-
-function button(className, label, action) {
-  const node = element('button', className, label);
-  node.type = 'button';
-  node.addEventListener('click', action);
-  return node;
-}
-
 // 서버의 LocalDateTime(시간대 없음)은 한국 시간이므로 +09:00을 붙여서 해석
 function kstDate(value) {
   return value ? new Date(`${value}+09:00`) : null;
@@ -71,7 +58,7 @@ function loginExpired(error) {
 
 // 결제 창 열기. reservation : reservationId, totalPrice, seats, expiresAt(선택)를 가진 객체
 export function openPayment(reservation, onPaid) {
-  paying = { reservation, onPaid };
+  paying = { reservationId: reservation.reservationId, onPaid };
   paymentForm.reset();
   paymentError.textContent = '';
   const deadline = reservation.expiresAt ? ` · 결제 마감 ${formatTime(reservation.expiresAt)}` : '';
@@ -101,7 +88,7 @@ paymentForm.addEventListener('submit', async (event) => {
   if (formatError) return;
   submitPayment.disabled = closePayment.disabled = true;
   try {
-    const payment = await requestApi(`reservations/${paying.reservation.reservationId}/payments`, {
+    const payment = await requestApi(`reservations/${paying.reservationId}/payments`, {
       authenticated: true,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -125,7 +112,7 @@ openReservations.addEventListener('click', () => {
   currentPage = 0;
   updateFilterButtons();
   reservationsDialog.showModal();
-  loadReservations();
+  void loadReservations();
 });
 
 reservationsDialog.addEventListener('close', () => listRequest?.abort());
@@ -137,7 +124,7 @@ statusFilters.addEventListener('click', (event) => {
   currentStatus = filter.dataset.status;
   currentPage = 0;
   updateFilterButtons();
-  loadReservations();
+  void loadReservations();
 });
 
 function updateFilterButtons() {
@@ -149,13 +136,13 @@ function updateFilterButtons() {
 prevPage.addEventListener('click', () => {
   if (currentPage > 0) {
     currentPage -= 1;
-    loadReservations();
+    void loadReservations();
   }
 });
 
 nextPage.addEventListener('click', () => {
   currentPage += 1;
-  loadReservations();
+  void loadReservations();
 });
 
 async function loadReservations() {
@@ -166,7 +153,7 @@ async function loadReservations() {
   reservationList.replaceChildren();
   reservationPager.hidden = true;
   try {
-    const query = new URLSearchParams({ page: currentPage });
+    const query = new URLSearchParams({ page: String(currentPage) });
     if (currentStatus) query.set('status', currentStatus);
     const page = await requestApi(`reservations/me?${query}`, { authenticated: true, signal });
     if (signal.aborted) return;

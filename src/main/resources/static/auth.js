@@ -103,6 +103,7 @@ form.addEventListener('submit', async (event) => {
   errorMessage.textContent = '';
   submit.disabled = closeLogin.disabled = true;
   try {
+    /** @type {{accessToken: string, member: {name: string, role: string}} | null} */
     const result = await requestApi('auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -285,10 +286,36 @@ passwordForm.addEventListener('submit', async (event) => {
   }
 });
 
-openPerformanceForm.addEventListener('click', () => {
+let editingPerformance;
+
+export function showPerformanceForm(performance) {
+  if (!isAdmin() || performanceDialog.open) return;
+  editingPerformance = performance;
+  performanceForm.reset();
+  const genre = performanceForm.elements.namedItem('genre');
+  genre.querySelector('[data-existing-genre]')?.remove();
+  genre.required = !performance;
+  genre.options[0].disabled = !performance;
+  genre.options[0].textContent = performance ? '장르 없음' : '장르를 선택해 주세요';
+  genre.labels[0].textContent = performance ? '장르' : '장르 (필수)';
+  if (performance?.genre && !Array.from(genre.options).some((option) => option.value === performance.genre)) {
+    const option = new Option(performance.genre, performance.genre);
+    option.dataset.existingGenre = '';
+    genre.add(option);
+  }
+  performanceForm.elements.namedItem('posterUrl').type = performance ? 'text' : 'url';
+  for (const name of ['title', 'genre', 'venueName', 'startDate', 'endDate', 'posterUrl']) {
+    performanceForm.elements.namedItem(name).value = performance?.[name] ?? '';
+  }
+  const label = performance ? '수정' : '등록';
+  document.getElementById('performance-form-heading').textContent = `공연 ${label}`;
+  submitPerformance.textContent = `${label}하기`;
+  closePerformanceForm.setAttribute('aria-label', `공연 ${label} 창 닫기`);
   performanceError.textContent = '';
   performanceDialog.showModal();
-});
+}
+
+openPerformanceForm.addEventListener('click', () => showPerformanceForm());
 
 performanceDialog.addEventListener('cancel', (event) => {
   if (submitPerformance.disabled) event.preventDefault();
@@ -297,7 +324,7 @@ performanceDialog.addEventListener('close', () => performanceForm.reset());
 
 performanceForm.addEventListener('submit', async (event) => {
   event.preventDefault();
-  if (submitPerformance.disabled) return;
+  if (submitPerformance.disabled || !isAdmin()) return;
 
   const values = Array.from(new FormData(performanceForm), ([key, value]) => [key, value.trim()]);
   const fields = Object.fromEntries(values.filter(([, value]) => value));
@@ -309,7 +336,8 @@ performanceForm.addEventListener('submit', async (event) => {
     performanceError.textContent = '종료일은 시작일과 같거나 이후여야 합니다.';
     return;
   }
-  if (fields.posterUrl && !/^https?:\/\//i.test(fields.posterUrl)) {
+  if (fields.posterUrl && fields.posterUrl !== editingPerformance?.posterUrl?.trim()
+      && (!/^https?:\/\//i.test(fields.posterUrl) || !URL.canParse(fields.posterUrl))) {
     performanceError.textContent = '포스터 URL은 http 또는 https 주소로 입력해 주세요.';
     return;
   }
@@ -317,19 +345,20 @@ performanceForm.addEventListener('submit', async (event) => {
   performanceError.textContent = '';
   submitPerformance.disabled = closePerformanceForm.disabled = true;
   try {
-    const performance = await requestApi('performances', {
+    const editing = Boolean(editingPerformance);
+    const performance = await requestApi(editing ? `performances/${editingPerformance.id}` : 'performances', {
       authenticated: true,
-      method: 'POST',
+      method: editing ? 'PUT' : 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(fields),
     });
     performanceDialog.close();
-    document.dispatchEvent(new CustomEvent('performance-registered', { detail: performance }));
+    document.dispatchEvent(new CustomEvent(editing ? 'performance-updated' : 'performance-registered', { detail: performance }));
   } catch (error) {
     if (error.status === 401) showAccount(null);
     performanceError.textContent = error.status === 403
       ? '관리자 권한이 필요합니다. 권한이 변경됐다면 다시 로그인해 주세요.'
-      : error.message || '공연을 등록하지 못했습니다. 잠시 후 다시 시도해 주세요.';
+      : error.message || '공연 정보를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.';
   } finally {
     submitPerformance.disabled = closePerformanceForm.disabled = false;
   }
@@ -361,7 +390,9 @@ kopisForm.addEventListener('submit', async (event) => {
   event.preventDefault();
   if (submitKopis.disabled || !isAdmin()) return;
 
-  const { from, to } = Object.fromEntries(new FormData(kopisForm));
+  const fields = new FormData(kopisForm);
+  const from = String(fields.get('from') ?? '');
+  const to = String(fields.get('to') ?? '');
   kopisStatus.textContent = '';
   kopisError.textContent = '';
   if (!from || !to) {
@@ -372,7 +403,7 @@ kopisForm.addEventListener('submit', async (event) => {
     kopisError.textContent = '종료일은 시작일과 같거나 이후여야 합니다.';
     return;
   }
-  const days = (new Date(to) - new Date(from)) / 86400000;
+  const days = (Date.parse(to) - Date.parse(from)) / 86400000;
   if (days > maxKopisDays - 1) {
     kopisError.textContent = `한 번에 최대 ${maxKopisDays}일까지 가져올 수 있습니다.`;
     return;
@@ -406,4 +437,4 @@ kopisForm.addEventListener('submit', async (event) => {
   }
 });
 
-if (new URLSearchParams(location.search).get('preview') !== '1') restoreAccount();
+if (new URLSearchParams(location.search).get('preview') !== '1') void restoreAccount();

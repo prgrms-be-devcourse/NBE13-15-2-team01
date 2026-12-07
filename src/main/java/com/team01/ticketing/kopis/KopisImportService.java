@@ -79,7 +79,7 @@ public class KopisImportService {
 
             Optional<Performance> existing = performanceRepository.findByKopisId(kopisId);
             if (existing.isPresent()) {
-                existing.get().updateFromKopis(
+                existing.get().updateDetails(
                         title, genre, posterUrl, venueName, item.startDate(), item.endDate());
                 updated++;
             } else {

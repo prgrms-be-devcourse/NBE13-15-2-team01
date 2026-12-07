@@ -53,6 +53,10 @@ public class SecurityConfig {
                         .hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/performances/**")
                         .hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.PUT,
+                                "/api/v1/performances/{performanceId}",
+                                "/api/v1/performances/{performanceId}/schedules/{scheduleId}")
+                        .hasRole("ADMIN")
                         .requestMatchers("/api/v1/members/me", "/api/v1/members/me/**")
                         .authenticated()
                         .requestMatchers("/api/v1/wishes/**")

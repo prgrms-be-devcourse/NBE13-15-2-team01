@@ -16,6 +16,8 @@ import java.util.Optional;
 
 public interface ReservationRepository extends JpaRepository<Reservation, Long> {
 
+    boolean existsByScheduleId(Long scheduleId);
+
     // 회원의 예매 목록, 정렬과 페이지 위치는 Pageable로 받음
     Page<Reservation> findByMemberId(Long memberId, Pageable pageable);
 

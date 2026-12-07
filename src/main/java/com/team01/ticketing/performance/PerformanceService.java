@@ -52,12 +52,25 @@ public class PerformanceService {
     }
 
     public Performance createPerformance(Performance performance) {
+        validateDateRange(performance);
+        return performanceRepository.save(performance);
+    }
+
+    @Transactional
+    public Performance updatePerformance(Long performanceId, Performance input) {
+        Performance performance = getPerformance(performanceId);
+        validateDateRange(input);
+        performance.updateDetails(input.getTitle(), input.getGenre(), input.getPosterUrl(),
+                input.getVenueName(), input.getStartDate(), input.getEndDate());
+        return performance;
+    }
+
+    private void validateDateRange(Performance performance) {
         if (performance.getStartDate() != null && performance.getEndDate() != null
                 && performance.getEndDate().isBefore(performance.getStartDate())) {
             throw new BusinessException(ErrorCode.INVALID_PERFORMANCE_DATE_RANGE);
         }
 
-        return performanceRepository.save(performance);
     }
 
     @Transactional

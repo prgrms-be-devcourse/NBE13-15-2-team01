@@ -28,10 +28,6 @@ NBE13-15 2차 팀 프로젝트 (team01)
 | 외부 연동 | KOPIS 공연 API |
 | API 문서 | springdoc-openapi 3.2.0 (Swagger UI) |
 
-## 시스템 구성도
-
-![시스템 구성도](docs/images/system-architecture.png)
-
 ## 시작하기
 
 ### 1. 사전 준비

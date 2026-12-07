@@ -1,5 +1,6 @@
 import { requestApi } from './api.js';
 import { button, element } from './dom.js';
+import { posterFor } from './poster.js';
 
 // 내 예매(목록, 상세, 취소)와 모의 결제 화면
 // GET   /api/v1/reservations/me?status=&page=   : 내 예매 목록 (최신순, 한 페이지 10개)
@@ -217,7 +218,12 @@ async function toggleDetail(reservation, detail, detailButton, message) {
   if (!detail.childElementCount) {
     detailButton.disabled = true;
     try {
-      const data = await requestApi(`reservations/me/${reservation.reservationId}`, { authenticated: true });
+      // 예매 상세와 공연 상세를 함께 조회 (예매 상세 응답에는 장르가 없어서, 공연 상세의 장르로 기본 이미지를 고름)
+      // 공연 조회가 실패해도 예매 상세는 그대로 보여 줌 (장르를 모르면 기본 공연장 이미지)
+      const [data, performance] = await Promise.all([
+        requestApi(`reservations/me/${reservation.reservationId}`, { authenticated: true }),
+        requestApi(`performances/${reservation.performanceId}`).catch(() => null),
+      ]);
       const rows = [
         ['예매 번호', `#${data.reservationId}`],
         ['공연장', data.venueName || '-'],
@@ -230,7 +236,10 @@ async function toggleDetail(reservation, detail, detailButton, message) {
       if (data.canceledAt) rows.push(['취소 일시', formatTime(data.canceledAt)]);
       const table = element('dl', 'reservation-detail');
       table.append(...rows.flatMap(([term, value]) => [element('dt', '', term), element('dd', '', value)]));
-      detail.replaceChildren(reservationPoster(data.posterUrl), table);
+      // 공연 목록·상세와 같은 포스터 규칙 사용 (포스터가 없으면 장르별 기본 이미지)
+      const poster = posterFor({ genre: performance?.genre, posterUrl: data.posterUrl });
+      poster.classList.add('reservation-poster');
+      detail.replaceChildren(poster, table);
     } catch (error) {
       message.textContent = loginExpired(error) || error.message || '상세 정보를 불러오지 못했습니다.';
       return;
@@ -240,34 +249,6 @@ async function toggleDetail(reservation, detail, detailButton, message) {
   }
   detail.hidden = false;
   detailButton.textContent = '상세 닫기';
-}
-
-// 상세 응답의 posterUrl로 포스터 표시
-// 포스터가 없거나, http(s) 주소가 아니거나, 이미지를 불러오지 못하면 기본 공연장 이미지로 대신 표시
-function reservationPoster(posterUrl) {
-  const fallback = 'images/theater.jpg';
-  const frame = element('span', 'reservation-poster');
-  const img = element('img');
-  img.alt = '';
-  img.decoding = 'async';
-  img.src = fallback;
-  if (posterUrl) {
-    try {
-      const url = new URL(posterUrl, location.href);
-      if (url.protocol === 'https:' || url.protocol === 'http:') {
-        img.dataset.cover = 'poster';
-        img.addEventListener('error', () => {
-          delete img.dataset.cover;
-          img.src = fallback;
-        }, { once: true });
-        img.src = url.href;
-      }
-    } catch {
-      // 주소 형식이 잘못되면 기본 이미지 유지
-    }
-  }
-  frame.append(img);
-  return frame;
 }
 
 // 예매 취소 : 되돌릴 수 없으므로 한 번 더 확인한 뒤 취소

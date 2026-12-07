@@ -75,6 +75,14 @@ class InMemoryRefreshTokenStoreTest {
     }
 
     @Test
+    @DisplayName("만료 시각 직전(1나노초 전)에는 교체할 수 있다")
+    void rotateJustBeforeExpiry() {
+        store.save(1L, "almost", FAMILY, Duration.ofNanos(1));
+
+        assertThat(store.rotate(1L, "almost", "new", TTL)).isTrue();
+    }
+
+    @Test
     @DisplayName("정리 작업은 만료 시각이 지난 토큰만 지운다")
     void removeExpired() {
         store.save(1L, "short", FAMILY, Duration.ofHours(1));
@@ -85,6 +93,30 @@ class InMemoryRefreshTokenStoreTest {
 
         assertThat(store.rotate(1L, "short", "new", TTL)).isFalse();
         assertThat(store.rotate(2L, "long", "new", TTL)).isTrue();
+    }
+
+    @Test
+    @DisplayName("정리 작업은 만료 시각 정각의 토큰은 지우고, 1나노초 남은 토큰은 남긴다")
+    void removeExpiredBoundary() {
+        store.save(1L, "atExpiry", FAMILY, TTL);
+        store.save(2L, "beforeExpiry", FAMILY, TTL.plusNanos(1));
+
+        store.removeExpiredAt(NOW.plus(TTL));
+
+        assertThat(store.rotate(1L, "atExpiry", "new", TTL)).isFalse();
+        assertThat(store.rotate(2L, "beforeExpiry", "new", TTL)).isTrue();
+    }
+
+    @Test
+    @DisplayName("교체하면 새 토큰의 유효기간으로 만료 시각이 다시 정해진다")
+    void rotateRenewsExpiry() {
+        store.save(1L, "old", FAMILY, TTL);
+
+        assertThat(store.rotate(1L, "old", "new", Duration.ofHours(3))).isTrue();
+
+        store.removeExpiredAt(NOW.plus(Duration.ofHours(2)));
+
+        assertThat(store.rotate(1L, "new", "newer", TTL)).isTrue();
     }
 
     @Test

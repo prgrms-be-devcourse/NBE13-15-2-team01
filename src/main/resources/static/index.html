@@ -271,6 +271,7 @@
       <h2 class="sr-only" id="detail-heading">공연 상세</h2>
       <div id="detail-summary"></div>
       <section class="detail-section performance-admin" id="performance-admin" aria-label="공연 관리" hidden>
+        <button class="button" id="edit-performance" type="button">공연 수정</button>
         <button class="button danger-button" id="open-delete-performance" type="button">공연 삭제</button>
         <form id="delete-performance-form" hidden>
           <p id="delete-performance-confirmation"></p>
@@ -294,7 +295,7 @@
             <option value="CLOSED">마감</option>
             <option value="OPEN">열림</option>
           </select>
-          <fieldset class="schedule-seat-layout">
+          <fieldset class="schedule-seat-layout" id="schedule-seat-layout">
             <legend>좌석 배치</legend>
             <div class="schedule-seat-fields">
               <div>

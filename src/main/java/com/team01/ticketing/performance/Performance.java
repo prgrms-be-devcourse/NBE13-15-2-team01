@@ -10,8 +10,10 @@ import jakarta.persistence.Table;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import java.time.LocalDate;
+import lombok.Getter;
 
 @Entity
+@Getter
 @Table(name = "performance")
 public class Performance {
 
@@ -44,47 +46,15 @@ public class Performance {
     protected Performance() {
     }
 
-    public Long getId() {
-        return id;
-    }
-
-    public String getKopisId() {
-        return kopisId;
-    }
-
-    public String getTitle() {
-        return title;
-    }
-
-    public String getGenre() {
-        return genre;
-    }
-
-    public String getPosterUrl() {
-        return posterUrl;
-    }
-
-    public String getVenueName() {
-        return venueName;
-    }
-
-    public LocalDate getStartDate() {
-        return startDate;
-    }
-
-    public LocalDate getEndDate() {
-        return endDate;
-    }
-
     public static Performance ofKopis(String kopisId, String title, String genre, String posterUrl,
                                       String venueName, LocalDate startDate, LocalDate endDate) {
         Performance performance = new Performance();
         performance.kopisId = kopisId;
-        performance.updateFromKopis(title, genre, posterUrl, venueName, startDate, endDate);
+        performance.updateDetails(title, genre, posterUrl, venueName, startDate, endDate);
         return performance;
     }
 
-    public void updateFromKopis(String title, String genre, String posterUrl,
+    public void updateDetails(String title, String genre, String posterUrl,
                                 String venueName, LocalDate startDate, LocalDate endDate) {
         this.title = title;
         this.genre = genre;

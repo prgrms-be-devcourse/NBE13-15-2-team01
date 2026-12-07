@@ -14,6 +14,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -77,9 +78,57 @@ class PerformanceApiTests {
     }
 
     @Test
+    @WithMockUser(roles = "ADMIN")
+    void updatesPerformanceAndPreservesKopisId() throws Exception {
+        jdbc.update("UPDATE performance SET kopis_id = 'PF123', genre = 'Play' WHERE id = 101");
+        mvc.perform(put("/api/v1/performances/101").contentType("application/json").content("""
+                {"title":"Renamed performance","venueName":"New hall"}
+                """)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.title").value("Renamed performance"))
+                .andExpect(jsonPath("$.venueName").value("New hall"))
+                .andExpect(jsonPath("$.kopisId").value("PF123"))
+                .andExpect(jsonPath("$.genre").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void updatesAndDeletesOnlySchedulesBelongingToThePerformance() throws Exception {
+        String input = """
+                {"startAt":"2026-12-11T16:30:00","status":"CLOSED"}
+                """;
+        mvc.perform(put("/api/v1/performances/102/schedules/201").contentType("application/json").content(input))
+                .andExpect(status().isNotFound());
+        mvc.perform(put("/api/v1/performances/101/schedules/201").contentType("application/json").content(input))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
+        mvc.perform(get("/api/v1/schedules/201/seats"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].id").value(301));
+        mvc.perform(delete("/api/v1/performances/102/schedules/201")).andExpect(status().isNotFound());
+        mvc.perform(delete("/api/v1/performances/101/schedules/201")).andExpect(status().isNoContent());
+        mvc.perform(get("/api/v1/schedules/201/seats")).andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(roles = "ADMIN")
+    void keepsBookedScheduleAndAllowsStatusChanges() throws Exception {
+        jdbc.update("INSERT INTO reservation (id, member_id, schedule_id, status, reserved_at) "
+                + "VALUES (501, 401, 201, 'CONFIRMED', '2026-12-01 12:00:00')");
+        mvc.perform(put("/api/v1/performances/101/schedules/201").contentType("application/json").content("""
+                {"startAt":"2026-12-10T19:00:00","status":"CLOSED"}
+                """)).andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CLOSED"));
+        mvc.perform(put("/api/v1/performances/101/schedules/201").contentType("application/json").content("""
+                {"startAt":"2026-12-11T19:00:00","status":"CLOSED"}
+                """)).andExpect(status().isConflict());
+        mvc.perform(delete("/api/v1/performances/101/schedules/201"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("SCHEDULE_HAS_RESERVATIONS"));
+    }
+
+    @Test
     @WithMockUser(roles = "USER")
     void refusesDeletionForRegularMembers() throws Exception {
         mvc.perform(delete("/api/v1/performances/102")).andExpect(status().isForbidden());
+        mvc.perform(delete("/api/v1/performances/101/schedules/201")).andExpect(status().isForbidden());
+        mvc.perform(put("/api/v1/performances/101/schedules/201")).andExpect(status().isForbidden());
+        mvc.perform(put("/api/v1/performances/101")).andExpect(status().isForbidden());
     }
 
     @Test

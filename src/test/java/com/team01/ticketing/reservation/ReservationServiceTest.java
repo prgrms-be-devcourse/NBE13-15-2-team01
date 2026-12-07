@@ -91,7 +91,7 @@ class ReservationServiceTest {
     @DisplayName("열린 회차의 좌석을 예매하면 결제 대기 상태로 저장되고 좌석과 총액을 돌려준다")
     void reserveSuccess() {
         givenSchedule(ScheduleStatus.OPEN);
-        givenSeats(rSeat(2L), vipSeat(1L)); // 조회 결과를 일부러 역순으로 둬서 응답 정렬 확인
+        givenSeats(rSeat(), vipSeat()); // 조회 결과를 일부러 역순으로 둬서 응답 정렬 확인
         given(reservationRepository.saveAndFlush(any(Reservation.class))).willAnswer(inv -> inv.getArgument(0));
 
         ReservationResponse response = reserve(2L, 1L);
@@ -127,7 +127,7 @@ class ReservationServiceTest {
     @DisplayName("이 회차에 없는 좌석이 포함되면 예매할 수 없다")
     void seatNotFound() {
         givenSchedule(ScheduleStatus.OPEN);
-        givenSeats(vipSeat(1L));
+        givenSeats(vipSeat());
 
         BusinessException e = assertThrows(BusinessException.class, () -> reserve(1L, 99L));
 
@@ -183,9 +183,9 @@ class ReservationServiceTest {
     @Test
     @DisplayName("내 예매 목록의 각 예매는 공연명, 일시, 좌석, 총액, 예매 상태, 예매 시각을 담아 돌려준다")
     void myReservationsContent() {
-        givenMyReservation(Reservation.create(MEMBER, SCHEDULE, List.of(2L, 1L), NOW), rSeat(2L), vipSeat(1L));
+        givenMyReservation(Reservation.create(MEMBER, SCHEDULE, List.of(2L, 1L), NOW), rSeat(), vipSeat());
 
-        MyReservationResponse item = reservationService.getMyReservations(MEMBER, null, 0).content().get(0);
+        MyReservationResponse item = reservationService.getMyReservations(MEMBER, null, 0).content().getFirst();
 
         assertThat(item.status()).isEqualTo(ReservationStatus.PENDING);
         assertThat(item.reservedAt()).isEqualTo(NOW);
@@ -242,14 +242,14 @@ class ReservationServiceTest {
 
     private void givenBookableScheduleAndSeat() {
         givenSchedule(ScheduleStatus.OPEN);
-        givenSeats(vipSeat(1L));
+        givenSeats(vipSeat());
     }
 
     @Test
     @DisplayName("내 예매 상세는 공연명, 공연장, 포스터, 일시, 좌석, 총액, 예매 상태를 담아 돌려준다")
     void myReservationDetail() {
         givenMyReservation(Reservation.create(MEMBER, SCHEDULE, List.of(2L, 1L), NOW),
-                rSeat(2L), vipSeat(1L)); // 좌석 조회 결과를 일부러 역순으로 둬서 응답 정렬 확인
+                rSeat(), vipSeat()); // 좌석 조회 결과를 일부러 역순으로 둬서 응답 정렬 확인
 
         MyReservationDetailResponse response = reservationService.getMyReservationDetail(MEMBER, RESERVATION);
 
@@ -277,7 +277,7 @@ class ReservationServiceTest {
     @Test
     @DisplayName("공연 시작 전이면 내 예매를 취소하고 취소 상태와 취소 일시를 돌려준다")
     void cancelMyReservation() {
-        givenMyReservation(Reservation.create(MEMBER, SCHEDULE, List.of(1L), NOW), vipSeat(1L));
+        givenMyReservation(Reservation.create(MEMBER, SCHEDULE, List.of(1L), NOW), vipSeat());
 
         MyReservationDetailResponse response = reservationService.cancelMyReservation(MEMBER, RESERVATION);
 
@@ -289,7 +289,7 @@ class ReservationServiceTest {
     @DisplayName("공연이 시작했으면 CANCEL_NOT_ALLOWED이고 예매는 그대로 유지된다")
     void cancelAfterStart() {
         Reservation reservation = Reservation.create(MEMBER, SCHEDULE, List.of(1L), NOW);
-        givenMyReservation(reservation, vipSeat(1L));
+        givenMyReservation(reservation, vipSeat());
         givenStartedSchedule();
 
         BusinessException e = assertThrows(BusinessException.class,
@@ -304,7 +304,7 @@ class ReservationServiceTest {
     void cancelAlreadyCanceled() {
         Reservation reservation = Reservation.create(MEMBER, SCHEDULE, List.of(1L), NOW);
         reservation.cancel(NOW);
-        givenMyReservation(reservation, vipSeat(1L));
+        givenMyReservation(reservation, vipSeat());
 
         BusinessException e = assertThrows(BusinessException.class,
                 () -> reservationService.cancelMyReservation(MEMBER, RESERVATION));
@@ -315,7 +315,7 @@ class ReservationServiceTest {
     @Test
     @DisplayName("결제 대기 중인 예매 상세는 결제 마감 시각(예매 후 15분)을 돌려준다")
     void pendingDetailHasPaymentDeadline() {
-        givenMyReservation(Reservation.create(MEMBER, SCHEDULE, List.of(1L), NOW), vipSeat(1L));
+        givenMyReservation(Reservation.create(MEMBER, SCHEDULE, List.of(1L), NOW), vipSeat());
 
         MyReservationDetailResponse response = reservationService.getMyReservationDetail(MEMBER, RESERVATION);
 
@@ -327,7 +327,7 @@ class ReservationServiceTest {
     void confirmedDetailHasNoPaymentDeadline() {
         Reservation reservation = Reservation.create(MEMBER, SCHEDULE, List.of(1L), NOW);
         reservation.confirm();
-        givenMyReservation(reservation, vipSeat(1L));
+        givenMyReservation(reservation, vipSeat());
 
         MyReservationDetailResponse response = reservationService.getMyReservationDetail(MEMBER, RESERVATION);
 
@@ -338,7 +338,7 @@ class ReservationServiceTest {
     private void givenSchedule(ScheduleStatus status) {
         Schedule schedule = schedule();
         given(schedule.getStatus()).willReturn(status);
-        given(scheduleService.getSchedule(SCHEDULE)).willReturn(schedule);
+        given(scheduleService.getScheduleForBooking(SCHEDULE)).willReturn(schedule);
     }
 
     // 시작 시각이 지금(NOW)인 회차로 덮어씀
@@ -352,12 +352,12 @@ class ReservationServiceTest {
         given(seatRepository.findAllByScheduleIdAndIdInOrderByIdAsc(any(), any())).willReturn(List.of(seats));
     }
 
-    private Seat vipSeat(Long id) {
-        return seat(id, "VIP", VIP_PRICE);
+    private Seat vipSeat() {
+        return seat(1L, "VIP", VIP_PRICE);
     }
 
-    private Seat rSeat(Long id) {
-        return seat(id, "R", R_PRICE);
+    private Seat rSeat() {
+        return seat(2L, "R", R_PRICE);
     }
 
     private Seat seat(Long id, String grade, int price) {

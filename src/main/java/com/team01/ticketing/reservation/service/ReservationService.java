@@ -108,7 +108,7 @@ public class ReservationService {
 
     // 회차: 없으면 404(ScheduleService), 마감이나 시작 후면 409
     private void validateBookable(Long scheduleId, LocalDateTime now) {
-        Schedule schedule = scheduleService.getSchedule(scheduleId);
+        Schedule schedule = scheduleService.getScheduleForBooking(scheduleId);
         if (!reservationPolicy.isBookable(schedule, now)) {
             throw new BusinessException(ErrorCode.SCHEDULE_NOT_BOOKABLE);
         }

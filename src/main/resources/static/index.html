@@ -21,6 +21,7 @@
         <div class="account" id="account" hidden>
           <span id="account-name"></span>
           <button class="button auth-button" id="open-profile" type="button">내 정보</button>
+          <button class="button auth-button" id="open-reservations" type="button">내 예매</button>
           <button class="button auth-button" id="open-performance-form" type="button" hidden>공연 등록</button>
           <button class="button auth-button" id="open-kopis-import" type="button" hidden>KOPIS 가져오기</button>
           <button class="button auth-button" id="logout" type="button">로그아웃</button>
@@ -60,7 +61,7 @@
           <input id="search" type="search" aria-label="공연명 또는 공연장으로 검색" placeholder="공연명 또는 공연장 검색" disabled>
         </label>
       </div>
-      <p class="field-help" id="view-help">공연 시작 1개월 전부터 공연 시작일까지 예매할 수 있습니다.</p>
+      <p class="field-help" id="view-help">회차 시작 1개월 전 00:00부터 회차 시작 전까지 예매할 수 있습니다.</p>
       <div class="catalog-tools">
         <div id="filters" class="filters" role="group" aria-label="장르 필터"></div>
         <p id="results-count" class="results-count" role="status"></p>
@@ -107,6 +108,8 @@
       <label for="signup-password">비밀번호</label>
       <input id="signup-password" name="password" type="password" minlength="8" maxlength="64" autocomplete="new-password" aria-describedby="signup-password-help" required>
       <p class="field-help" id="signup-password-help">영문, 숫자, 특수문자를 사용할 수 있습니다. 8~64자</p>
+      <label for="signup-password-confirm">비밀번호 확인</label>
+      <input id="signup-password-confirm" name="passwordConfirm" type="password" minlength="8" maxlength="64" autocomplete="new-password" required>
       <p class="login-error" id="signup-error" role="alert"></p>
       <button class="button button-primary" id="submit-signup" type="submit">가입하기</button>
     </form>
@@ -124,7 +127,81 @@
         <dt>이메일</dt><dd id="profile-email"></dd>
         <dt>권한</dt><dd id="profile-role"></dd>
       </dl>
+      <div id="profile-forms" hidden>
+        <section class="detail-section" aria-labelledby="name-form-heading">
+          <h3 id="name-form-heading">이름 변경</h3>
+          <form class="login-form" id="name-form">
+            <label for="profile-name-input">이름</label>
+            <input id="profile-name-input" name="name" maxlength="50" autocomplete="name" required>
+            <p class="auth-notice" id="name-status" role="status"></p>
+            <p class="login-error" id="name-error" role="alert"></p>
+            <button class="button button-primary" id="submit-name" type="submit">이름 저장</button>
+          </form>
+        </section>
+        <section class="detail-section" aria-labelledby="password-form-heading">
+          <h3 id="password-form-heading">비밀번호 변경</h3>
+          <form class="login-form" id="password-form">
+            <label for="current-password">현재 비밀번호</label>
+            <input id="current-password" name="currentPassword" type="password" maxlength="64" autocomplete="current-password" required>
+            <label for="new-password">새 비밀번호</label>
+            <input id="new-password" name="newPassword" type="password" minlength="8" maxlength="64" autocomplete="new-password" aria-describedby="new-password-help" required>
+            <p class="field-help" id="new-password-help">영문, 숫자, 특수문자를 사용할 수 있습니다. 8~64자</p>
+            <label for="new-password-confirm">새 비밀번호 확인</label>
+            <input id="new-password-confirm" name="newPasswordConfirm" type="password" minlength="8" maxlength="64" autocomplete="new-password" required>
+            <p class="auth-notice" id="password-status" role="status"></p>
+            <p class="login-error" id="password-error" role="alert"></p>
+            <button class="button button-primary" id="submit-password" type="submit">비밀번호 변경</button>
+          </form>
+        </section>
+      </div>
     </div>
+  </dialog>
+
+  <dialog class="login-dialog reservations-dialog" id="reservations-dialog" aria-labelledby="reservations-heading">
+    <div class="dialog-header">
+      <h2 id="reservations-heading">내 예매</h2>
+      <form method="dialog"><button class="close-button" type="submit" aria-label="내 예매 창 닫기" autofocus>×</button></form>
+    </div>
+    <div class="dialog-body">
+      <div class="filters" id="reservation-status-filters" role="group" aria-label="예매 상태 필터">
+        <button class="filter" type="button" data-status="" aria-pressed="true">전체</button>
+        <button class="filter" type="button" data-status="PENDING" aria-pressed="false">결제 대기</button>
+        <button class="filter" type="button" data-status="CONFIRMED" aria-pressed="false">예매 확정</button>
+        <button class="filter" type="button" data-status="CANCELED" aria-pressed="false">취소됨</button>
+      </div>
+      <p class="field-help" id="reservations-status" role="status"></p>
+      <ul class="reservation-list" id="reservation-list"></ul>
+      <div class="reservation-pager" id="reservation-pager" hidden>
+        <button class="button" id="reservation-prev" type="button">이전</button>
+        <span id="reservation-page"></span>
+        <button class="button" id="reservation-next" type="button">다음</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="login-dialog" id="payment-dialog" aria-labelledby="payment-heading">
+    <div class="dialog-header">
+      <h2 id="payment-heading">결제</h2>
+      <form method="dialog"><button class="close-button" id="close-payment" type="submit" aria-label="결제 창 닫기">×</button></form>
+    </div>
+    <form class="dialog-body login-form" id="payment-form" autocomplete="off">
+      <p class="auth-notice" id="payment-summary"></p>
+      <p class="field-help">모의 결제입니다. 실제 결제는 일어나지 않으니 실제 카드 정보를 입력하지 마세요.</p>
+      <label for="payment-card-number">카드번호 (숫자 16자리)</label>
+      <input id="payment-card-number" name="cardNumber" inputmode="numeric" maxlength="19" placeholder="1234567812345678" autocomplete="off" required autofocus>
+      <div class="performance-dates">
+        <div>
+          <label for="payment-expiry">유효기간 (MM/YY)</label>
+          <input id="payment-expiry" name="expiry" maxlength="5" placeholder="12/30" autocomplete="off" required>
+        </div>
+        <div>
+          <label for="payment-cvc">CVC (숫자 3자리)</label>
+          <input id="payment-cvc" name="cvc" inputmode="numeric" maxlength="3" placeholder="123" autocomplete="off" required>
+        </div>
+      </div>
+      <p class="login-error" id="payment-error" role="alert"></p>
+      <button class="button button-primary" id="submit-payment" type="submit">결제하기</button>
+    </form>
   </dialog>
 
   <dialog class="login-dialog" id="performance-form-dialog" aria-labelledby="performance-form-heading">

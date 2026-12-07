@@ -6,7 +6,7 @@ spring:
   datasource:
     url: ${DB_URL:jdbc:mysql://localhost:3306/ticketing?serverTimezone=Asia/Seoul&characterEncoding=UTF-8&useSSL=false&allowPublicKeyRetrieval=true}
     username: ${DB_USERNAME:ticketing}
-    password: ${DB_PASSWORD:ticketing1234}
+    password:  ${DB_PASSWORD:ticketing1234}
   jpa:
     open-in-view: false
     hibernate:
@@ -21,6 +21,14 @@ spring:
       mode: always
   jackson:
     time-zone: Asia/Seoul
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      timeout: 1s
+      connect-timeout: 1s
+      repositories:
+        enabled: false
 
 springdoc:
   swagger-ui:
@@ -30,3 +38,14 @@ springdoc:
 logging:
   level:
     org.hibernate.SQL: debug
+
+ticketing:
+  redis:
+    enabled: ${REDIS_ENABLED:false}
+  kopis:
+    service-key: ${KOPIS_SERVICE_KEY:}
+    base-url: http://www.kopis.or.kr/openApi/restful
+  jwt:
+    secret: ${JWT_SECRET}
+    access-seconds: 900       # 15분
+    refresh-seconds: 604800   # 7일

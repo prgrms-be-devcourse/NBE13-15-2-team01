@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="공연을 찾고 날짜별 회차와 좌석 현황을 확인하세요.">
+  <meta name="theme-color" content="#ffffff">
+  <title>자리있죠? · 공연 찾기</title>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body id="top">
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a class="brand" href="#top" aria-label="자리있죠? 홈"><span class="brand-icon" aria-hidden="true"></span>자리있죠?</a>
+      <nav class="site-nav" aria-label="주 메뉴">
+        <a class="nav-link" id="nav-bookable" href="#performances">예매 가능 공연</a>
+        <a class="nav-link" id="nav-all" href="#performances">전체공연</a>
+        <button class="button auth-button" id="open-login" type="button" hidden>로그인</button>
+        <button class="button auth-button" id="open-signup" type="button" hidden>회원가입</button>
+        <div class="account" id="account" hidden>
+          <span id="account-name"></span>
+          <button class="button auth-button" id="open-profile" type="button">내 정보</button>
+          <button class="button auth-button" id="open-reservations" type="button">내 예매</button>
+          <button class="button auth-button" id="open-performance-form" type="button" hidden>공연 등록</button>
+          <button class="button auth-button" id="open-kopis-import" type="button" hidden>KOPIS 가져오기</button>
+          <button class="button auth-button" id="logout" type="button">로그아웃</button>
+        </div>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <section class="hero shell" aria-labelledby="hero-heading">
+      <div class="hero-content">
+        <h1 id="hero-heading">보고 싶은 공연,<br><em>자리 있나요?</em></h1>
+        <p class="hero-description">뮤지컬부터 콘서트까지, 원하는 공연의 회차와 좌석을 한눈에 확인하세요.</p>
+        <a class="button button-primary" href="#performances">공연 찾아보기 <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="ticket">
+          <div class="ticket-photo"></div>
+          <div class="ticket-stub"><span class="ticket-barcode"></span></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="catalog shell" id="performances" aria-labelledby="catalog-heading">
+      <div class="mode-banner" id="preview-banner" hidden>
+        <span>샘플 화면을 보고 있습니다.</span><a href="index.html#performances">실제 공연 목록으로 <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="filters view-tabs" id="view-tabs" role="group" aria-label="공연 보기 방식">
+        <button class="filter" id="tab-bookable" type="button" aria-pressed="true">예매 가능 공연</button>
+        <button class="filter" id="tab-all" type="button" aria-pressed="false">전체공연</button>
+        <button class="filter" id="tab-wished" type="button" aria-pressed="false" hidden>찜한 공연</button>
+      </div>
+      <div class="catalog-heading">
+        <h2 id="catalog-heading">예매 가능한 공연</h2>
+        <label class="search">
+          <span class="search-icon" aria-hidden="true"></span>
+          <input id="search" type="search" aria-label="공연명 또는 공연장으로 검색" placeholder="공연명 또는 공연장 검색" disabled>
+        </label>
+      </div>
+      <p class="field-help" id="view-help">회차 시작 1개월 전 00:00부터 회차 시작 전까지 예매할 수 있습니다.</p>
+      <div class="catalog-tools">
+        <div id="filters" class="filters" role="group" aria-label="장르 필터"></div>
+        <p id="results-count" class="results-count" role="status"></p>
+      </div>
+      <p class="catalog-feedback auth-notice" id="catalog-feedback" role="status"></p>
+      <div id="catalog-status"></div>
+      <div class="card-grid" id="cards"></div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="shell footer-inner">
+      <a class="brand" href="#top"><span class="brand-icon" aria-hidden="true"></span>자리있죠?</a>
+      <a class="top-link" href="#top">맨 위로 <span aria-hidden="true">↑</span></a>
+    </div>
+  </footer>
+
+  <dialog class="login-dialog" id="login-dialog" aria-labelledby="login-heading">
+    <div class="dialog-header">
+      <h2 id="login-heading">로그인</h2>
+      <form method="dialog"><button class="close-button" id="close-login" type="submit" aria-label="로그인 창 닫기">×</button></form>
+    </div>
+    <form class="dialog-body login-form" id="login-form" method="post" action="/api/v1/auth/login">
+      <p class="auth-notice" id="login-notice" role="status"></p>
+      <label for="login-email">이메일</label>
+      <input id="login-email" name="email" type="email" maxlength="100" autocomplete="username" required autofocus>
+      <label for="login-password">비밀번호</label>
+      <input id="login-password" name="password" type="password" maxlength="64" autocomplete="current-password" required>
+      <p class="login-error" id="login-error" role="alert"></p>
+      <button class="button button-primary" id="submit-login" type="submit">로그인</button>
+    </form>
+  </dialog>
+
+  <dialog class="login-dialog" id="signup-dialog" aria-labelledby="signup-heading">
+    <div class="dialog-header">
+      <h2 id="signup-heading">회원가입</h2>
+      <form method="dialog"><button class="close-button" id="close-signup" type="submit" aria-label="회원가입 창 닫기">×</button></form>
+    </div>
+    <form class="dialog-body login-form" id="signup-form" method="post" action="/api/v1/members">
+      <label for="signup-name">이름</label>
+      <input id="signup-name" name="name" maxlength="50" autocomplete="name" required autofocus>
+      <label for="signup-email">이메일</label>
+      <input id="signup-email" name="email" type="email" maxlength="100" autocomplete="username" required>
+      <label for="signup-password">비밀번호</label>
+      <input id="signup-password" name="password" type="password" minlength="8" maxlength="64" autocomplete="new-password" aria-describedby="signup-password-help" required>
+      <p class="field-help" id="signup-password-help">영문, 숫자, 특수문자를 사용할 수 있습니다. 8~64자</p>
+      <label for="signup-password-confirm">비밀번호 확인</label>
+      <input id="signup-password-confirm" name="passwordConfirm" type="password" minlength="8" maxlength="64" autocomplete="new-password" required>
+      <p class="login-error" id="signup-error" role="alert"></p>
+      <button class="button button-primary" id="submit-signup" type="submit">가입하기</button>
+    </form>
+  </dialog>
+
+  <dialog class="login-dialog" id="profile-dialog" aria-labelledby="profile-heading">
+    <div class="dialog-header">
+      <h2 id="profile-heading">내 정보</h2>
+      <form method="dialog"><button class="close-button" type="submit" aria-label="내 정보 창 닫기" autofocus>×</button></form>
+    </div>
+    <div class="dialog-body">
+      <p id="profile-status" class="field-help" role="status"></p>
+      <dl class="profile-fields" id="profile-fields" hidden>
+        <dt>이름</dt><dd id="profile-name"></dd>
+        <dt>이메일</dt><dd id="profile-email"></dd>
+        <dt>권한</dt><dd id="profile-role"></dd>
+      </dl>
+      <div id="profile-forms" hidden>
+        <section class="detail-section" aria-labelledby="name-form-heading">
+          <h3 id="name-form-heading">이름 변경</h3>
+          <form class="login-form" id="name-form">
+            <label for="profile-name-input">이름</label>
+            <input id="profile-name-input" name="name" maxlength="50" autocomplete="name" required>
+            <p class="auth-notice" id="name-status" role="status"></p>
+            <p class="login-error" id="name-error" role="alert"></p>
+            <button class="button button-primary" id="submit-name" type="submit">이름 저장</button>
+          </form>
+        </section>
+        <section class="detail-section" aria-labelledby="password-form-heading">
+          <h3 id="password-form-heading">비밀번호 변경</h3>
+          <form class="login-form" id="password-form">
+            <label for="current-password">현재 비밀번호</label>
+            <input id="current-password" name="currentPassword" type="password" maxlength="64" autocomplete="current-password" required>
+            <label for="new-password">새 비밀번호</label>
+            <input id="new-password" name="newPassword" type="password" minlength="8" maxlength="64" autocomplete="new-password" aria-describedby="new-password-help" required>
+            <p class="field-help" id="new-password-help">영문, 숫자, 특수문자를 사용할 수 있습니다. 8~64자</p>
+            <label for="new-password-confirm">새 비밀번호 확인</label>
+            <input id="new-password-confirm" name="newPasswordConfirm" type="password" minlength="8" maxlength="64" autocomplete="new-password" required>
+            <p class="auth-notice" id="password-status" role="status"></p>
+            <p class="login-error" id="password-error" role="alert"></p>
+            <button class="button button-primary" id="submit-password" type="submit">비밀번호 변경</button>
+          </form>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="login-dialog reservations-dialog" id="reservations-dialog" aria-labelledby="reservations-heading">
+    <div class="dialog-header">
+      <h2 id="reservations-heading">내 예매</h2>
+      <form method="dialog"><button class="close-button" type="submit" aria-label="내 예매 창 닫기" autofocus>×</button></form>
+    </div>
+    <div class="dialog-body">
+      <div class="filters" id="reservation-status-filters" role="group" aria-label="예매 상태 필터">
+        <button class="filter" type="button" data-status="" aria-pressed="true">전체</button>
+        <button class="filter" type="button" data-status="PENDING" aria-pressed="false">결제 대기</button>
+        <button class="filter" type="button" data-status="CONFIRMED" aria-pressed="false">예매 확정</button>
+        <button class="filter" type="button" data-status="CANCELED" aria-pressed="false">취소됨</button>
+      </div>
+      <p class="field-help" id="reservations-status" role="status"></p>
+      <ul class="reservation-list" id="reservation-list"></ul>
+      <div class="reservation-pager" id="reservation-pager" hidden>
+        <button class="button" id="reservation-prev" type="button">이전</button>
+        <span id="reservation-page"></span>
+        <button class="button" id="reservation-next" type="button">다음</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog class="login-dialog" id="payment-dialog" aria-labelledby="payment-heading">
+    <div class="dialog-header">
+      <h2 id="payment-heading">결제</h2>
+      <form method="dialog"><button class="close-button" id="close-payment" type="submit" aria-label="결제 창 닫기">×</button></form>
+    </div>
+    <form class="dialog-body login-form" id="payment-form" autocomplete="off">
+      <p class="auth-notice" id="payment-summary"></p>
+      <p class="field-help">모의 결제입니다. 실제 결제는 일어나지 않으니 실제 카드 정보를 입력하지 마세요.</p>
+      <label for="payment-card-number">카드번호 (숫자 16자리)</label>
+      <input id="payment-card-number" name="cardNumber" inputmode="numeric" maxlength="19" placeholder="1234567812345678" autocomplete="off" required autofocus>
+      <div class="performance-dates">
+        <div>
+          <label for="payment-expiry">유효기간 (MM/YY)</label>
+          <input id="payment-expiry" name="expiry" maxlength="5" placeholder="12/30" autocomplete="off" required>
+        </div>
+        <div>
+          <label for="payment-cvc">CVC (숫자 3자리)</label>
+          <input id="payment-cvc" name="cvc" inputmode="numeric" maxlength="3" placeholder="123" autocomplete="off" required>
+        </div>
+      </div>
+      <p class="login-error" id="payment-error" role="alert"></p>
+      <button class="button button-primary" id="submit-payment" type="submit">결제하기</button>
+    </form>
+  </dialog>
+
+  <dialog class="login-dialog" id="performance-form-dialog" aria-labelledby="performance-form-heading">
+    <div class="dialog-header">
+      <h2 id="performance-form-heading">공연 등록</h2>
+      <form method="dialog"><button class="close-button" id="close-performance-form" type="submit" aria-label="공연 등록 창 닫기">×</button></form>
+    </div>
+    <form class="dialog-body login-form" id="performance-form" method="post" action="/api/v1/performances">
+      <label for="performance-title">공연명 (필수)</label>
+      <input id="performance-title" name="title" maxlength="200" required autofocus>
+      <label for="performance-genre">장르 (필수)</label>
+      <select id="performance-genre" name="genre" required>
+        <option value="" disabled selected>장르를 선택해 주세요</option>
+        <option value="뮤지컬">뮤지컬</option>
+        <option value="오페라">오페라</option>
+        <option value="연극">연극</option>
+        <option value="콘서트">콘서트</option>
+      </select>
+      <label for="performance-venue">공연장</label>
+      <input id="performance-venue" name="venueName" maxlength="200">
+      <div class="performance-dates">
+        <div>
+          <label for="performance-start-date">시작일</label>
+          <input id="performance-start-date" name="startDate" type="date">
+        </div>
+        <div>
+          <label for="performance-end-date">종료일</label>
+          <input id="performance-end-date" name="endDate" type="date">
+        </div>
+      </div>
+      <label for="performance-poster">포스터 URL</label>
+      <input id="performance-poster" name="posterUrl" type="url" maxlength="500" placeholder="https://">
+      <p class="login-error" id="performance-form-error" role="alert"></p>
+      <button class="button button-primary" id="submit-performance" type="submit">등록하기</button>
+    </form>
+  </dialog>
+
+  <dialog class="login-dialog" id="kopis-import-dialog" aria-labelledby="kopis-import-heading">
+    <div class="dialog-header">
+      <h2 id="kopis-import-heading">KOPIS 공연 가져오기</h2>
+      <form method="dialog"><button class="close-button" id="close-kopis-import" type="submit" aria-label="KOPIS 가져오기 창 닫기">×</button></form>
+    </div>
+    <form class="dialog-body login-form" id="kopis-import-form">
+      <div class="performance-dates">
+        <div>
+          <label for="kopis-from">시작일</label>
+          <input id="kopis-from" name="from" type="date" required>
+        </div>
+        <div>
+          <label for="kopis-to">종료일</label>
+          <input id="kopis-to" name="to" type="date" required>
+        </div>
+      </div>
+      <p class="field-help">공연예술통합전산망(KOPIS)에서 해당 기간의 공연을 가져와 저장합니다. 호출 제한 때문에 최대 31일까지 가능하며, 기간이 길면 1분 가까이 걸릴 수 있습니다.</p>
+      <p class="auth-notice" id="kopis-import-status" role="status"></p>
+      <p class="login-error" id="kopis-import-error" role="alert"></p>
+      <button class="button button-primary" id="submit-kopis-import" type="submit">가져오기</button>
+    </form>
+  </dialog>
+
+  <dialog id="detail" aria-labelledby="detail-heading">
+    <div class="dialog-header">
+      <p>공연 상세</p>
+      <form method="dialog"><button class="close-button" id="close-detail" type="submit" aria-label="상세 닫기" autofocus>×</button></form>
+    </div>
+    <div class="dialog-body">
+      <h2 class="sr-only" id="detail-heading">공연 상세</h2>
+      <div id="detail-summary"></div>
+      <section class="detail-section performance-admin" id="performance-admin" aria-label="공연 관리" hidden>
+        <button class="button" id="edit-performance" type="button">공연 수정</button>
+        <button class="button danger-button" id="open-delete-performance" type="button">공연 삭제</button>
+        <form id="delete-performance-form" hidden>
+          <p id="delete-performance-confirmation"></p>
+          <p class="login-error" id="delete-performance-error" role="alert"></p>
+          <div class="delete-actions">
+            <button class="button" id="cancel-delete-performance" type="button">취소</button>
+            <button class="button danger-submit" id="submit-delete-performance" type="submit">삭제하기</button>
+          </div>
+        </form>
+      </section>
+      <section id="schedule-section" class="detail-section" aria-labelledby="schedule-heading" hidden>
+        <div class="section-heading">
+          <h3 id="schedule-heading">공연 회차</h3>
+          <button class="button" id="open-schedule-form" type="button" hidden>회차 등록</button>
+        </div>
+        <form class="login-form schedule-form" id="schedule-form" method="post" hidden>
+          <label for="schedule-start-at">공연 시작 일시 (한국 시간)</label>
+          <input id="schedule-start-at" name="startAt" type="datetime-local" required>
+          <label for="schedule-status">회차 상태</label>
+          <select id="schedule-status" name="status">
+            <option value="CLOSED">마감</option>
+            <option value="OPEN">열림</option>
+          </select>
+          <fieldset class="schedule-seat-layout" id="schedule-seat-layout">
+            <legend>좌석 배치</legend>
+            <div class="schedule-seat-fields">
+              <div>
+                <label for="schedule-seat-rows">행 수 (최대 26)</label>
+                <input id="schedule-seat-rows" name="rows" type="number" min="1" max="26" value="5" required>
+              </div>
+              <div>
+                <label for="schedule-seats-per-row">행당 좌석 수 (최대 30)</label>
+                <input id="schedule-seats-per-row" name="seatsPerRow" type="number" min="1" max="30" value="10" required>
+              </div>
+              <div>
+                <label for="schedule-seat-grade">좌석 등급</label>
+                <input id="schedule-seat-grade" name="grade" type="text" maxlength="20" value="일반" required>
+              </div>
+              <div>
+                <label for="schedule-seat-price">좌석당 가격 (원)</label>
+                <input id="schedule-seat-price" name="price" type="number" min="0" max="2147483647" required>
+              </div>
+            </div>
+            <p id="schedule-seat-preview-summary" class="field-help" role="status"></p>
+            <div id="schedule-seat-preview" class="seat-grid schedule-seat-preview" role="region"
+                 aria-label="생성할 좌석 미리보기" tabindex="0" hidden></div>
+          </fieldset>
+          <p class="login-error" id="schedule-form-error" role="alert"></p>
+          <div class="delete-actions">
+            <button class="button" id="cancel-schedule-form" type="button">취소</button>
+            <button class="button button-primary" id="submit-schedule" type="submit">등록하기</button>
+          </div>
+        </form>
+        <p class="auth-notice" id="schedule-feedback" role="status"></p>
+        <div id="schedules"></div>
+      </section>
+      <section id="seat-section" class="detail-section" aria-labelledby="seat-heading" hidden>
+        <h3 id="seat-heading">좌석 현황</h3>
+        <p id="reservation-feedback" class="auth-notice" role="status"></p>
+        <div id="seats"></div>
+      </section>
+    </div>
+  </dialog>
+</body>
+</html>

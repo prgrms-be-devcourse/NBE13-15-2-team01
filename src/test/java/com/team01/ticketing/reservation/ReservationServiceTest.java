@@ -51,7 +51,7 @@ import static org.mockito.Mockito.never;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ReservationServiceTest {
 
-    // 기준 시각 12/1 12:00, 공연 12/8 19:00: 예매 오픈(12/1 00:00) 이후이고 시작 전이라 예매 가능
+    // 기준 시각 12/1 12:00, 공연 12/8 19:00: 예매 오픈(11/8 00:00) 이후이고 시작 전이라 예매 가능
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 12, 0);
     private static final LocalDateTime SHOW_START = LocalDateTime.of(2026, 12, 8, 19, 0);
     private static final Long MEMBER = 1L;

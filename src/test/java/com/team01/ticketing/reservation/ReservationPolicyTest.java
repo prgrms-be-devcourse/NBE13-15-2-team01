@@ -17,7 +17,7 @@ class ReservationPolicyTest {
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 12, 1, 12, 0);
 
-    // 12/8 19:00 회차의 예매 오픈은 12/1 00:00
+    // 12/8 19:00 회차의 예매 오픈은 11/8 00:00
     private static final LocalDateTime SHOW_START = LocalDateTime.of(2026, 12, 8, 19, 0);
     private final ReservationPolicy policy = new ReservationPolicy(TestClocks.fixedAt(NOW));
 
